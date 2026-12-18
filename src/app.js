@@ -20,6 +20,10 @@ function chartSvg(R) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="${pad}" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#adb5bd"/>${bars}<polyline points="${line}" fill="none" stroke="#990f3d" stroke-width="3"/>${R.map((r, i) => `<circle cx="${pad + i * bw + bw / 2}" cy="${y(r.cash)}" r="4" fill="#990f3d"/>`).join('')}<text x="2" y="14" font-size="11" fill="#5c6670">${Math.round(mx)} €</text></svg>
     <div class="row tiny"><span><b style="color:#0d7680">■</b> Chiffre d'affaires</span><span><b style="color:#2b8a3e">■</b> Résultat</span><span><b style="color:#990f3d">●</b> Trésorerie</span></div>`;
 }
+function recoHtml(me) {
+  if (!me.recos || !me.recos.length) return '';
+  return `<div class="card"><h3>Recommandations personnalisées</h3>${me.recos.map(r => `<div class="msg ${r.kind === '+' ? '' : 'news'}" style="margin:6px 0">${r.kind === '+' ? '✅' : '👉'} ${r.m}</div>`).join('')}</div>`;
+}
 function bilanHtml(me, extra) {
   const pack = PACKS[me.pack];
   const rent = me.cum.ca > 0 ? me.cum.res / me.cum.ca * 100 : 0;
@@ -27,6 +31,7 @@ function bilanHtml(me, extra) {
   return `<div class="bilan"><div class="row" style="justify-content:space-between;align-items:center"><div><h1 style="margin:0">Bilan : ${esc(me.nom)}</h1><p class="mut" style="margin:4px 0 0">${esc(me.student)} · ${esc(pack.nom)} · classement final : <b>${me.rank || '–'}e sur ${me.n}</b></p></div>${me.avatar ? PERSOS.draw(me.avatar, me.mood, 80) : ''}</div>
     <div class="kpis"><div class="kpi"><span>CA cumulé</span><b>${eur(me.cum.ca)}</b></div><div class="kpi"><span>Résultat cumulé</span><b class="${me.cum.res >= 0 ? 'pos' : 'neg'}">${eur(me.cum.res)}</b></div><div class="kpi"><span>Rentabilité</span><b>${pct(rent)}</b></div><div class="kpi"><span>Trésorerie finale</span><b>${eur(me.cash)}</b></div></div>
     <div class="card"><h3>Évolution</h3>${chartSvg(me.results)}</div>
+    ${recoHtml(me)}
     <div class="card"><h3>Semaine par semaine</h3><table><tr><th>Sem.</th><th class="n">CA</th><th class="n">Charges</th><th class="n">Résultat</th><th class="n">Trésorerie</th><th class="n">Planning</th><th class="n">Non servis</th><th>Mon diagnostic</th>${extra ? '<th>Vrai problème</th>' : ''}</tr>
     ${me.results.map((r, i) => `<tr><td>${r.week}</td><td class="n">${eur(r.ca)}</td><td class="n">${eur(r.charges)}</td><td class="n ${r.res < 0 ? 'neg' : ''}">${eur(r.res)}</td><td class="n">${eur(r.cash)}</td><td class="n">${Math.round(r.load * 100)} %</td><td class="n">${lost(r)}</td><td class="small">${esc(me.diag[i]?.text || '')}</td>${extra ? `<td class="small">${esc(extra[i] || '')}</td>` : ''}</tr>`).join('')}</table></div>
     ${me.hints?.length ? `<div class="card"><h3>QCM et indices</h3>${me.hints.map(h => `<p class="small">S${h.week} : ${String(h.score).replace('.', ',')}/10 · 💡 ${esc(h.text)}</p>`).join('')}</div>` : ''}
@@ -53,7 +58,7 @@ const Tuto = {
     ['fier', 'es4', '2. Chaque semaine, tu décides', 'Prix, équipe (augmentation, prime, recrutement), stock à commander, publicité, études… Écris ton diagnostic, puis clique sur « Valider ma semaine » avant la fin du chrono.', '🗓️'],
     ['surpris', 'ae1', '3. Les résultats tombent', 'Chiffre d\'affaires, charges, résultat, trésorerie, avis clients. Ton personnage réagit : content, fâché, étonné… et le classement s\'affiche au tableau.', '📊'],
     ['colere', 'as2', '4. Attention aux pièges !', 'Tes salariés ne disent pas tout. Certaines décisions mettent 2 semaines à agir. Une commande arrive la semaine suivante. Une facture fournisseur peut être fausse : vérifie !', '⚠️'],
-    ['nargue', 'cf1', '5. Des aides… à mériter', 'En semaines 4 et 7, réussis le QCM (6/10 minimum) pour gagner un indice. Si ta trésorerie baisse trop, la banque peut te prêter de l\'argent… avec des intérêts.', '💡'],
+    ['nargue', 'cf1', '5. Des aides… à mériter', 'Deux fois dans la partie, réussis le QCM (6/10 minimum) pour gagner un indice. Si ta trésorerie baisse trop, la banque peut te prêter de l\'argent… avec des intérêts.', '💡'],
     ['joie', 'es1', 'À toi de jouer !', 'Observe, réfléchis, agis… et ne laisse pas les autres te narguer au classement !', '🏆']
   ],
   open() {
@@ -197,7 +202,7 @@ const Student = {
         <div class="sp"></div><span id="netst" class="tiny"></span><button class="ghost" id="thelp" style="color:#fff;border-color:#fff6">? Aide</button><div class="chrono" id="tchrono">–</div></div><div class="alert30 hide" id="alert30">⏰ Plus que 30 secondes : ta semaine va être validée automatiquement !</div>
       <aside class="side"><nav class="nav" id="nav"></nav><div class="bigav" id="bigav"></div></aside>
       <main class="main" id="main"></main>
-      <div class="bar" id="bar"></div></div>`;
+      <div class="bar" id="bar"></div></div><div id="pausebox" class="modal hide"><div class="card" style="text-align:center;max-width:460px"><div style="font-size:60px">⏸</div><h2>Partie en pause</h2><p>L'enseignant a mis la partie en pause. Ton entreprise est sauvegardée.</p><p class="small mut">Si la reprise a lieu un autre jour : rouvre ce lien, tape le même code, ton prénom et le nom de ton entreprise.</p></div></div>`;
     $('#thelp').onclick = () => Tuto.open();
     clearInterval(this.tick); this.tick = setInterval(() => this.updChrono(), 500);
   },
@@ -205,6 +210,8 @@ const Student = {
     const el = $('#tchrono'); if (!el || !this.pub) return;
     const a0 = $('#alert30'); if (a0 && this.pub.phase !== 'decide') a0.classList.add('hide');
     if (this.pub.phase === 'brief' && this.pub.deadline) { const s = (this.pub.deadline - Date.now()) / 1000; el.textContent = 'Briefing ' + fmtTime(s); el.classList.toggle('low', s < 30); return; }
+    const pz = $('#pausebox'); if (pz) pz.classList.toggle('hide', !this.pub.paused);
+    if (this.pub.paused) { el.textContent = '⏸ Pause'; el.classList.remove('low'); return; }
     if (this.pub.phase !== 'decide' || !this.pub.deadline) { el.textContent = this.pub.phase === 'lobby' ? 'En attente' : this.pub.phase === 'end' ? 'Terminé' : '–'; el.classList.remove('low'); return; }
     const s = (this.pub.deadline - Date.now()) / 1000; el.textContent = (this.pub.qcmBonus ? 'QCM +2 min · ' : '') + fmtTime(s); el.classList.toggle('low', s < 30);
     const a = $('#alert30'); if (a) a.classList.toggle('hide', !(s <= 30 && s > 0 && this.pub.options.auto && !this.me.validated));
@@ -377,15 +384,15 @@ const Student = {
     return `<h2>Dossier : ${esc(pack.nom)}</h2>${paie}<div class="card"><p style="margin-top:0">${esc(D.intro)}</p>
       <p class="small">Ton équipe : ${me.staff.map(x => esc(x.nom)).join(', ')} (${me.staff.length} ${esc(pack.metierSal)}${me.staff.length > 1 ? 's' : ''}, 35 h par semaine chacun·e). Trésorerie de départ : <b>${eur(pack.tresor)}</b>.</p></div>
       <div class="two" style="margin-top:14px"><div class="card"><h3>1. Charges fixes (par semaine)</h3><table>${D.fixes.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${eur(x[1])}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>?</b></td></tr></table>
-        <p class="small mut">Activité habituelle : environ <b>${D.clientsSem}</b> ${esc(pack.clients)} par semaine. Pour répartir les charges fixes, divise leur total par ce nombre.</p></div>
+        <p class="small mut">Activité habituelle : environ <b>${D.clientsSem}</b> ${esc(pack.clients)} par semaine.${me.aide >= 1 ? ' Pour répartir les charges fixes, divise leur total par ce nombre.' : ''}</p></div>
       <div class="card"><h3>2. Main-d'œuvre</h3><table><tr><td>Salaire brut horaire</td><td class="n">${eur(sal, 2)}</td></tr><tr><td>Charges patronales</td><td class="n">30 % du brut</td></tr><tr><td>Coût d'une heure de travail pour l'entreprise</td><td class="n">?</td></tr><tr><td>Coût d'une minute de travail</td><td class="n">?</td></tr></table>
-        <p class="small mut">Astuce : coût d'une heure ÷ 60 = coût d'une minute. Puis : coût d'une minute × durée de la prestation.</p></div></div>
+        ${me.aide >= 1 ? `<p class="small mut">Astuce : coût d'une heure ÷ 60 = coût d'une minute. Puis : coût d'une minute × durée de la prestation.</p>` : ''}</div></div>
       <div class="card" style="margin-top:14px"><h3>3. Produits utilisés (gamme standard)</h3>${pack.prestations.map(p => `<p style="margin-bottom:4px"><b>${esc(p.nom)}</b> · durée : ${p.min} min${p.note ? ' (' + esc(p.note) + ')' : ''}</p><table>${D.produits[p.k].map(x => `<tr><td>${esc(x[0])}</td><td class="small mut">${esc(x[1])}</td><td class="small">${esc(x[2])}</td><td class="n">${eur(x[3], 2)}</td></tr>`).join('')}</table>`).join('')}</div>
       ${me.stockOn ? `<div class="card" style="margin-top:14px"><h3>Stock de produits</h3><p class="small">Chaque prestation consomme un <b>kit de produits</b> (le contenu du tableau ci-dessus). Tu démarres avec environ deux semaines de stock. Les commandes passées une semaine sont livrées la semaine suivante, avec un bon de livraison et une facture à vérifier (onglet « Achats & stocks »).</p></div>` : ''}
       <div class="card" style="margin-top:14px;border:2px solid var(--pri)"><h3>4. Fiche de calcul du prix de vente</h3><p class="small">${esc(D.coef)}</p>
         <div class="scroll"><table class="fiche"><tr><th>Prestation</th><th class="n">Produits</th><th class="n">+ Main-d'œuvre</th><th class="n">+ Charges fixes</th><th class="n">= Coût de revient</th><th class="n">× Coefficient</th><th class="n">= Prix HT</th><th></th></tr>
         ${pack.prestations.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td class="n">${cell(p.k, 'mat')}</td><td class="n">${cell(p.k, 'mo')}</td><td class="n">${cell(p.k, 'fx')}</td><td class="n">${cell(p.k, 'cr')}</td><td class="n">${cell(p.k, 'co')}</td><td class="n">${cell(p.k, 'pv')}</td><td><button class="sec small" data-use="${p.k}">Utiliser ce prix</button></td></tr><tr><td colspan="8" class="tiny" id="chk-${p.k}"></td></tr>`).join('')}</table></div>
-        <div class="row">${me.guide ? '<button id="chk">Vérifier mes calculs</button>' : ''}<span class="small mut">Arrondis à deux chiffres après la virgule.</span></div></div>`;
+        <div class="row">${me.aide >= 1 ? '<button id="chk">Vérifier mes calculs</button>' : ''}<span class="small mut">Arrondis à deux chiffres après la virgule.</span></div></div>`;
   },
   paieCard() {
     const me = this.me, P = me.paie;
@@ -410,7 +417,9 @@ const Student = {
       const lab = { mat: 'produits', mo: "main-d'œuvre", fx: 'charges fixes', cr: 'coût de revient', pv: 'prix (coût × coefficient)' };
       const bad = Object.keys(ok).filter(k => !ok[k]);
       document.querySelectorAll(`[data-fi^="${p.k}."]`).forEach(el => { const f = el.dataset.fi.split('.')[1]; el.classList.toggle('ok', !!ok[f]); el.classList.toggle('ko', f in ok && !ok[f]); });
-      const el = $('#chk-' + p.k); if (el) el.innerHTML = bad.length ? `<span class="neg">À revoir : ${bad.map(k => lab[k]).join(', ')}.</span>` : '<span class="pos">Bravo, tes calculs sont justes !</span>';
+      const full = (me.aide ?? 2) >= 2;
+      if (!full) document.querySelectorAll(`[data-fi^="${p.k}."]`).forEach(el => el.classList.remove('ok', 'ko'));
+      const el = $('#chk-' + p.k); if (el) el.innerHTML = bad.length ? (full ? `<span class="neg">À revoir : ${bad.map(k => lab[k]).join(', ')}.</span>` : `<span class="neg">${5 - bad.length}/5 calculs justes. Cherche l'erreur !</span>`) : '<span class="pos">Bravo, tes calculs sont justes !</span>';
     }
   },
   tab_prix() {
@@ -563,6 +572,7 @@ const Student = {
       <h1>Partie terminée</h1><p style="font-size:20px">Classement final : <b>${me.rank}e sur ${me.n}</b></p><p><button id="prt">🖨 Imprimer mon bilan</button></p>
       <div class="kpis"><div class="kpi"><span>CA cumulé</span><b>${eur(me.cum.ca)}</b></div><div class="kpi"><span>Résultat cumulé</span><b class="${me.cum.res >= 0 ? 'pos' : 'neg'}">${eur(me.cum.res)}</b></div><div class="kpi"><span>Rentabilité</span><b>${pct(rent)}</b></div><div class="kpi"><span>Trésorerie finale</span><b>${eur(me.cash)}</b></div></div>
       <div class="card"><h3>Évolution</h3>${this.chart()}</div>
+      ${recoHtml(me)}
       <div class="card"><h3>Bilan : réponds sur ta copie</h3><ol>
         <li>À quel moment ton entreprise a-t-elle connu sa première vraie difficulté ? Quel signe aurais-tu pu voir plus tôt ?</li>
         <li>Tes salariés étaient-ils motivés ? Qu'as-tu fait (ou oublié de faire) pour eux ?</li>
@@ -586,15 +596,19 @@ const Prof = {
       ${saved ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3>Partie en cours : ${esc(saved.code)}</h3><p class="small">${Object.keys(saved.firms).length} entreprises · semaine ${Math.min(saved.week, saved.weeks)}/${saved.weeks} · ${saved.phase === 'end' ? 'terminée' : 'en cours'}</p><div class="row"><button id="resume">Reprendre cette partie</button><button class="ghost" id="drop">Supprimer</button></div></div>` : ''}
       <div class="card"><h2>Nouvelle partie</h2><form class="form" id="nf" style="max-width:640px">
         <div><label>Métiers proposés aux élèves</label><div class="packs" style="margin-top:6px">${Object.values(PACKS).map(p => `<label class="packopt"><input type="checkbox" name="pk" value="${p.id}" ${!p.simple ? 'checked' : ''}> ${esc(p.nom)} ${p.simple ? '<span class="pill">version simplifiée</span>' : ''}</label>`).join('')}</div></div>
-        <label>Nombre de semaines<select id="nw"><option value="6">6 semaines (≈ 35 min)</option><option value="8" selected>8 semaines (≈ 50 min)</option><option value="10">10 semaines (≈ 1 h)</option></select></label>
+        <div class="row"><label>Durée de la séance<select id="nt"><option value="50" selected>50 min</option><option value="60">1 h</option><option value="90">1 h 30</option><option value="120">2 h</option><option value="0">Autre…</option></select></label>
+          <label id="ntoL" class="hide">Durée en minutes<input id="nto" type="number" min="20" max="600" step="5" value="75"></label>
+          <label>Temps par semaine de jeu<select id="nd"><option value="240">4 min</option><option value="360">6 min</option><option value="480" selected>8 min</option><option value="600">10 min</option><option value="720">12 min</option></select></label></div>
         <label>Briefing de départ (lecture du dossier)<select id="nb"><option value="0">Pas de briefing</option><option value="180">3 min</option><option value="300" selected>5 min</option><option value="420">7 min</option><option value="600">10 min</option></select></label>
-        <label>Temps de décision par semaine<select id="nd"><option value="180">3 min</option><option value="240" selected>4 min</option><option value="300">5 min</option><option value="420">7 min</option></select></label>
-        <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Gestion des stocks, bons de commande et de livraison (coiffure, esthétique, prothèse)</label>
-        <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (semaines 4 et 7)</label>
-        <label class="row" style="font-weight:500"><input type="checkbox" id="ng" checked style="min-height:auto;width:20px;height:20px"> Mode guidé : conseils, coût de revient détaillé, vérification de la fiche de calcul, alertes de stock</label>
+        <div class="msg news" id="nwcalc" style="margin:0"></div>
+        <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Stocks, bons de commande, de livraison et factures</label>
+        <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (deux fois dans la partie, +2 min ces semaines-là)</label>
+        <div class="row"><label>Niveau d'aide aux élèves<select id="na"><option value="0">Aucune aide (élèves autonomes)</option><option value="1" selected>Aide légère (conseils, vérification sans correction)</option><option value="2">Aide complète (coût de revient détaillé, correction de la fiche)</option></select></label>
+          <label>Force maximale des indices du QCM<select id="ni"><option value="1">Faible : piste vague</option><option value="2">Moyenne : le domaine du problème</option><option value="3" selected>Forte : le mécanisme (jamais la solution)</option></select></label></div>
         <label class="row" style="font-weight:500"><input type="checkbox" id="np" checked style="min-height:auto;width:20px;height:20px"> Fiche de paie avec une erreur à trouver pendant le briefing</label>
         <details id="cust"><summary><b>Personnaliser les chiffres</b> (sinon : version standard)</summary><div id="custbox" class="grid" style="margin-top:10px"></div></details>
-        <button>Créer la partie</button></form></div>
+        <button>Créer la partie</button></form>
+        <p class="small" style="margin-top:14px">Reprendre une partie sauvegardée sur un autre PC : <input type="file" id="imp" accept=".json,application/json"></p></div>
       <div class="card" style="margin-top:16px"><h3>Comment ça marche</h3><ol class="small"><li>Créez la partie : un code de 4 lettres s'affiche.</li><li>Ouvrez l'écran de projection (bouton dans le tableau de bord) et projetez-le.</li><li>Les élèves ouvrent le lien du jeu sur leur PC et tapent le code.</li><li>Lancez la partie. Chaque semaine, lancez la simulation quand le chrono est fini ou que tout le monde a validé.</li></ol>
       <p class="small mut">Gardez cet onglet ouvert pendant toute la séance : c'est lui qui fait tourner la partie. Si vous le fermez par erreur, rouvrez la page et cliquez sur « Reprendre ».</p></div></div>`;
     const custBox = () => {
@@ -608,18 +622,27 @@ const Prof = {
         <p class="tiny mut">Le prix idéal est celui du marché. Les élèves démarrent 15 % en dessous.</p></div>`; }).join('');
     };
     document.querySelectorAll('input[name=pk]').forEach(i => i.addEventListener('change', custBox)); custBox();
+    const upd = () => { $('#ntoL').classList.toggle('hide', $('#nt').value !== '0'); const w = this.calcWeeks(); $('#nwcalc').innerHTML = `→ <b>${w} semaines de jeu</b> de ${+$('#nd').value / 60} min chacune, pour une séance de ${this.totalMin()} min (prévu : 5 min d'installation et de bilan, ${+$('#nb').value / 60} min de briefing, 30 s de résultats par semaine${$('#nq').checked ? (w >= 6 ? ', 2 QCM de 2 min' : ', 1 QCM de 2 min') : ''}). Vous pourrez mettre en pause et reprendre un autre jour.`; };
+    ['#nt', '#nto', '#nd', '#nb', '#nq'].forEach(x => { $(x).addEventListener('change', upd); $(x).addEventListener('input', upd); }); upd();
+    $('#imp').onchange = e => { const fl = e.target.files[0]; if (!fl) return; fl.text().then(t => { try { const g = JSON.parse(t); if (!g.firms || !g.code) throw 0; this.g = g; this.save(); this.open(); } catch (er) { alert('Fichier de sauvegarde invalide.'); } }); };
     $('#nf').addEventListener('submit', e => {
       e.preventDefault();
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       if (!packs.length) return;
       const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)];
-      this.g = ENG.newGame({ code, packs, weeks: +$('#nw').value, duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, guide: $('#ng').checked, paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
+      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, indiceMax: +$('#ni').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
       this.save(); this.open();
     });
     $('#resume') && ($('#resume').onclick = () => { this.g = saved; this.open(); });
     $('#drop') && ($('#drop').onclick = () => { if ($('#drop').dataset.sure) { store.del('eco-host'); this.start(); } else { $('#drop').dataset.sure = 1; $('#drop').textContent = 'Confirmer la suppression'; } });
   },
   save() { store.set('eco-host', this.g); },
+  totalMin() { const v = +$('#nt').value; return v || Math.max(20, +$('#nto').value || 50); },
+  calcWeeks() {
+    const tot = this.totalMin() * 60 - 300 - +$('#nb').value, per = +$('#nd').value + 30;
+    let w = Math.floor((tot - ($('#nq').checked ? 240 : 0)) / per); if (w < 6 && $('#nq').checked) w = Math.floor((tot - 120) / per);
+    return Math.max(3, Math.min(12, w));
+  },
   open() {
     this.netState = 'Connexion…';
     this.net = NET.host(this.g.code, {
@@ -634,9 +657,10 @@ const Prof = {
     const g = this.g; const el = $('#pchrono');
     if (g.phase === 'decide' && g.deadline) {
       const s = (g.deadline - Date.now()) / 1000; if (el) el.textContent = fmtTime(s);
-      if (s <= 0 && $('#auto')?.checked && !this.autoDone) { this.autoDone = true; this.runWeek(); }
+      if (s <= 0 && $('#auto')?.checked && !this.autoDone && !g.paused) { this.autoDone = true; this.runWeek(); }
     }
     if (g.phase === 'brief' && g.deadline && el) el.textContent = fmtTime((g.deadline - Date.now()) / 1000);
+    if (g.paused && el) el.textContent = '⏸ Pause';
   },
   onMsg(id, m) {
     const g = this.g; if (!m || typeof m !== 'object') return;
@@ -668,6 +692,7 @@ const Prof = {
       f.dec = m.dec;
       if (m.validate) f.validated = true;
       if (m.unvalidate) f.validated = false;
+      if (m.validate || m.unvalidate) this.checkAllValidated();
       this.save();
       if (m.validate || m.unvalidate) { this.sendState(token); this.renderGame(); this.toScreen(); this.broadcastPub(); }
       else if (this.sel === token) this.renderGame();
@@ -700,10 +725,29 @@ const Prof = {
     else { g.phase = 'decide'; g.deadline = Date.now() + g.options.duree * 1000; }
     this.save(); this.broadcastPub(); this.toScreen(); this.renderGame();
   },
-  startWeek1() { const g = this.g; if (g.phase !== 'brief') return; g.phase = 'decide'; g.deadline = Date.now() + g.options.duree * 1000 + (ENG.qcmOpen(g) ? 120000 : 0); this.autoDone = false; this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
+  startWeek1() { const g = this.g; if (g.phase !== 'brief' || g.paused) return; g.phase = 'decide'; g.deadline = Date.now() + g.options.duree * 1000 + (ENG.qcmOpen(g) ? 120000 : 0); this.autoDone = false; this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
+  checkAllValidated() {
+    const g = this.g; if (g.phase !== 'decide' || g.paused) return;
+    const firms = g.order.map(t => g.firms[t]); const all = firms.length && firms.every(f => f.validated);
+    if (all && !g.fullDeadline && g.options.auto !== false) { g.fullDeadline = g.deadline; g.deadline = Math.min(g.deadline || Infinity, Date.now() + 10000); }
+    else if (!all && g.fullDeadline) { g.deadline = g.fullDeadline; g.fullDeadline = null; }
+  },
+  pause() {
+    const g = this.g; if (!['brief', 'decide'].includes(g.phase)) return;
+    if (!g.paused) { g.paused = { left: Math.max(0, (g.fullDeadline || g.deadline || Date.now()) - Date.now()) }; g.deadline = null; g.fullDeadline = null; }
+    else { g.deadline = Date.now() + Math.max(60000, g.paused.left); g.paused = null; this.autoDone = false; this.checkAllValidated(); }
+    this.save(); this.broadcastPub(); this.toScreen(); this.renderGame();
+  },
+  saveFile() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.g)], { type: 'application/json' })); a.download = 'partie-' + this.g.code + '-semaine' + this.g.week + '.json'; a.click(); },
+  randomEvent() {
+    const g = this.g; const here = g.events.filter(e => e.week === g.week).map(e => e.id);
+    const pool = Object.keys(EVENEMENTS).filter(k => !here.includes(k) && !(k === 'fournisseur' && g.events.some(e => e.id === 'fournisseur' && e.week > g.week - 3)));
+    if (pool.length) this.addEvent(pool[Math.floor(Math.random() * pool.length)]);
+  },
   runWeek() {
     const g = this.g; if (g.phase !== 'decide') return;
-    ENG.simulateWeek(g);
+    if (g.paused) return;
+    ENG.simulateWeek(g); g.fullDeadline = null;
     g.week++;
     if (g.week > g.weeks) { g.phase = 'end'; g.deadline = null; }
     else { g.deadline = Date.now() + g.options.duree * 1000 + 20000 + (ENG.qcmOpen(g) ? 120000 : 0); }
@@ -745,13 +789,15 @@ const Prof = {
       <div class="card row" style="margin-bottom:16px">
         ${g.phase === 'lobby' ? `<b>${firms.length} entreprise(s) connectée(s)</b><button id="go">Démarrer la partie</button>` : ''}
         ${g.phase === 'brief' ? `<b style="font-size:20px">Briefing</b><span class="chrono" id="pchrono" style="background:var(--ink);color:#fff">–</span><button id="w1">Lancer la semaine 1</button>` : ''}
-        ${g.phase === 'decide' ? `<b style="font-size:20px">Semaine ${g.week}/${g.weeks}</b><span class="chrono" id="pchrono" style="background:var(--ink);color:#fff">–</span><span><b>${nVal}/${firms.length}</b> ont validé</span>
+        ${g.phase === 'decide' ? `<b style="font-size:20px">Semaine ${g.week}/${g.weeks}</b><span class="chrono" id="pchrono" style="background:var(--ink);color:#fff">–</span><span><b>${nVal}/${firms.length}</b> ont validé${g.fullDeadline ? ' · <b class="pos">tout le monde a validé : lancement dans 10 s</b>' : ''}</span>
           <button id="run">Lancer la semaine ${g.week}</button><button class="ghost" id="plus">+1 min</button>
           <label class="row small" style="font-weight:500"><input type="checkbox" id="auto" ${auto ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> Lancer automatiquement à la fin du chrono</label>` : ''}
+        ${['brief', 'decide'].includes(g.phase) ? `<button class="${g.paused ? '' : 'sec'}" id="pause">${g.paused ? '▶ Reprendre la partie' : '⏸ Pause'}</button>` : ''}
         ${g.phase === 'end' ? `<b style="font-size:20px">Partie terminée</b>` : ''}
         <span style="flex:1"></span>
-        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select>` : ''}
-        <button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="quit">Quitter</button></div>
+        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button>` : ''}
+        <button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">Quitter</button></div>
+      ${g.paused ? `<div class="msg news" style="font-size:18px">⏸ <b>Partie en pause.</b> Les élèves voient un écran de pause. Vous pouvez fermer cet onglet : rouvrez plus tard ce lien, cliquez sur « Reprendre cette partie », puis sur « ▶ Reprendre ». Pour changer de PC, cliquez sur « 💾 Sauvegarder » et importez le fichier sur l'autre PC. Les élèves se reconnectent avec le code, leur prénom et le nom de leur entreprise.</div>` : ''}
       ${curEv.length ? `<div class="msg news">Évènement(s) cette semaine : ${curEv.map(esc).join(', ')}</div>` : ''}
       <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>Métier</th><th>Validé</th><th class="n">CA sem.</th><th class="n">Résultat sem.</th><th class="n">Trésorerie</th><th class="n">Rentab.</th><th class="n">Salariés</th><th class="n">Motiv.*</th><th class="n">Réput.*</th><th class="n">Planning</th><th>Vrai problème* / diagnostic de l'élève</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des élèves…</td></tr>'}</table></div>
       <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail.</p></div>
@@ -764,6 +810,9 @@ const Prof = {
     $('#plus') && ($('#plus').onclick = () => { g.deadline = Math.max(Date.now(), g.deadline) + 60000; this.save(); this.broadcastPub(); this.toScreen(); });
     $('#ev') && ($('#ev').onchange = e => { if (e.target.value) this.addEvent(e.target.value); });
     $('#csv').onclick = () => this.csv();
+    $('#savef').onclick = () => this.saveFile();
+    $('#pause') && ($('#pause').onclick = () => this.pause());
+    $('#evr') && ($('#evr').onclick = () => this.randomEvent());
     $('#auto') && ($('#auto').onchange = e => { g.options.auto = e.target.checked; this.save(); this.broadcastPub(); this.toScreen(); });
     $('#prtall').onclick = () => printHtml(g.order.map(t => { const f = g.firms[t]; return bilanHtml(ENG.studentView(g, f), f.diag.map(d => DIAG_LIB[d.vrai])); }).join('<div class="pbreak"></div>'));
     $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = ''; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Fermer la partie ? (elle reste sauvegardée)'; } };
@@ -798,7 +847,7 @@ const Screen = {
     this.bc.onmessage = e => { if (e.data?.t === 'pub') this.onPub(e.data); };
     this.root.innerHTML = `<div class="screen"><h1>En attente de la partie…</h1><p>Ouvrez cet écran depuis l'espace enseignant (même navigateur).</p></div>`;
     this.bc.postMessage({ t: 'screenHello' });
-    clearInterval(this.tick); this.tick = setInterval(() => { const el = this.root.querySelector('#stime'); if (el && this.pub?.deadline) { const s = (this.pub.deadline - Date.now()) / 1000; el.textContent = fmtTime(s); el.classList.toggle('hot', s <= 30 && s > 0); } }, 500);
+    clearInterval(this.tick); this.tick = setInterval(() => { const el = this.root.querySelector('#stime'); if (el && this.pub?.paused) { el.textContent = '⏸ Pause'; el.classList.remove('hot'); return; } if (el && this.pub?.deadline) { const s = (this.pub.deadline - Date.now()) / 1000; el.textContent = fmtTime(s); el.classList.toggle('hot', s <= 30 && s > 0); } }, 500);
   },
   onPub({ pub, url, reveal }) {
     const prev = this.pub; this.pub = pub; this.url = url;

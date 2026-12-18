@@ -32,11 +32,11 @@ const ENG = (() => {
     // 2 évènements automatiques tirés au hasard
     const pool = ['fete', 'fournisseur', 'lowcost', 'smic', 'greve', 'presse', 'maladie'];
     const auto = [];
-    const wk = [3 + Math.floor(r() * 2), 5 + Math.floor(r() * 2)];
+    const wk = [Math.max(2, Math.round(weeks * 0.4)) + Math.floor(r() * 2), Math.max(3, Math.round(weeks * 0.7)) + Math.floor(r() * 2)];
     for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
     return {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
-      custom: opts.custom || null, options: { stock: opts.stock !== false, guide: opts.guide !== false, paie: opts.paie !== false, auto: true, aideCout: opts.guide !== false, qcm: opts.qcm !== false, duree: opts.duree || 240, brief: opts.brief ?? 300 },
+      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, duree: opts.duree || 480, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       events: auto, mods: { cout: 1, lowcost: false, smic: 1 }, news: [],
       firms: {}, order: [], history: [], deadline: null
@@ -396,7 +396,8 @@ const ENG = (() => {
       const result = {
         week: w, dem, served, lost, ca: r2(ca), ch, charges: r2(charges), res: r2(res), cash: f.cash,
         load: r2(load), cap: Math.round(c.cap), rupture, loanCash: r2(c.loanCash), stock: sOn ? stockInfo : null, paidSupplier: r2(c.stockCash), cashFlow: r2(cashFlow), lostRatio: r2(lostRatio), avis, signals, msgs: c.msgs, info,
-        note: r2(Math.round((repBefore / 20) * 2) / 2), staffN: f.staff.length,
+        note: r2(Math.round((repBefore / 20) * 2) / 2), staffN: f.staff.length, prices: { ...f.prices },
+        dsum: { raise: Object.keys(d.raises).length, prime: Object.keys(d.primes).length, hire: !!c.hired, fire: d.fire.length, pub: d.pub, ot: d.ot, training: !!d.training, info: !!(d.survey || d.study || d.psy || d.interviews), order: Object.values(d.order).reduce((a, b) => a + b, 0), loan: d.loan, contest: d.contest },
         _true: { mot: r2(avgMot), rep: f.rep, sat: r2(sat), fat: r2(avgFat), quality: r2(quality), pr: r2(pr) }
       };
       f.results.push(result);
@@ -502,13 +503,73 @@ const ENG = (() => {
   }
   function hintFor(g, f, score) {
     if (score < 6) return null;
-    const lvl = score >= 10 ? 2 : score >= 8 ? 1 : 0;
+    const lvl = Math.min(score >= 10 ? 2 : score >= 8 ? 1 : 0, (g.options.indiceMax || 3) - 1);
     const d = diagnose(g, f)[0].id;
     const r = rng(g.seed ^ hash(f.token + 'h' + f.qcm.length + g.week));
     const variants = INDICES[d][lvl];
     const used = f.hints.map(h => h.text);
     const fresh = variants.filter(v => !used.includes(v));
     return { level: lvl + 1, text: pick(r, fresh.length ? fresh : variants), cause: d };
+  }
+
+  // Recommandations personnalisées de fin de partie
+  function recos(g, f) {
+    const pack = PK(g, f.pack), R = f.results, out = [];
+    if (!R.length) return [];
+    const add = (pri, kind, m) => out.push({ pri, kind, m });
+    const wl = a => a.length === 1 ? 'la semaine ' + a[0] : 'les semaines ' + a.slice(0, -1).join(', ') + ' et ' + a[a.length - 1];
+    const T = r => r._true || {};
+    // prix
+    const prs = R.map(r => T(r).pr).filter(x => x);
+    const avgPr = prs.reduce((a, b) => a + b, 0) / Math.max(1, prs.length);
+    const cr = coutRevient(g, f);
+    const under = pack.prestations.filter(p => f.prices[p.k] < cr[p.k].total);
+    if (under.length) add(9, '-', `À la fin de la partie, ton prix « ${under.map(p => p.nom).join(' », « ')} » était <b>sous ton coût de revient</b> : chaque client te faisait perdre de l'argent. Recalcule le coût de revient et applique le coefficient de la branche.`);
+    else if (avgPr < 0.93) add(7, '-', `Tes prix sont restés en moyenne <b>${Math.round((1 - avgPr) * 100)} % sous le prix du marché</b>. Tu travaillais beaucoup pour une petite marge. Une étude de prix t'aurait montré que tu pouvais augmenter.`);
+    else if (avgPr > 1.3) add(7, '-', `Tes prix étaient en moyenne <b>${Math.round((avgPr - 1) * 100)} % au-dessus du marché</b> : des clients sont partis chez les concurrents. Regarde les avis « trop cher » et l'étude de prix.`);
+    else add(2, '+', 'Tes prix étaient cohérents avec le marché et couvraient tes coûts.');
+    // motivation
+    const lowMot = R.filter(r => T(r).mot < 45).map(r => r.week);
+    const raised = R.filter(r => r.dsum && (r.dsum.raise || r.dsum.prime)).map(r => r.week);
+    if (lowMot.length) add(9, '-', `Ton équipe était <b>démotivée ${wl(lowMot)}</b>. ${raised.length ? `Tu as fait un geste (augmentation ou prime) ${wl(raised)}, mais trop tard ou pas assez : une augmentation met 2 semaines à agir.` : "Tu n'as jamais augmenté ni récompensé tes salariés."} Un entretien individuel t'aurait permis de connaître leurs attentes.`);
+    else if (raised.length) add(3, '+', `Tu as pensé à tes salariés (${wl(raised)}) : leur motivation est restée correcte.`);
+    // capacité
+    const lostW = R.filter(r => r.lostRatio > 0.1).map(r => r.week);
+    const hires = R.filter(r => r.dsum && r.dsum.hire).map(r => r.week);
+    if (lostW.length) add(8, '-', `Des clients sont repartis faute de place ${wl(lostW)} (planning plein). ${hires.length ? `Tu as recruté ${wl(hires)}` : "Tu n'as pas recruté"} : un recrutement demande une annonce, puis une semaine d'adaptation. Il faut l'anticiper dès que le planning dépasse 95 %.`);
+    const idle = R.filter(r => r.load < 0.6).map(r => r.week);
+    if (idle.length >= 2) add(6, '-', `Ton équipe était sous-occupée ${wl(idle)} (planning sous 60 %). Trop de salariés pour l'activité : soit attirer des clients (prix, publicité), soit ne pas recruter.`);
+    // stock
+    const rup = R.filter(r => r.rupture > 0).map(r => r.week);
+    if (rup.length) add(8, '-', `<b>Rupture de stock</b> ${wl(rup)} : des clients n'ont pas pu être servis. Commande chaque semaine environ ce que tu consommes, la livraison arrive la semaine suivante.`);
+    const perte = R.reduce((a, r) => a + (r.ch.pertes || 0) + (r.ch.stockage || 0), 0);
+    if (perte > 150) add(5, '-', `Ton surstock t'a coûté environ <b>${Math.round(perte)} €</b> (produits périmés et frais de stockage). Commande au plus juste.`);
+    const fact = R.filter(r => r.ch.perteFact > 0).map(r => r.week);
+    if (fact.length) add(7, '-', `Une facture fournisseur fausse n'a pas été contestée ${wl(fact)}. Compare toujours <b>bon de commande, bon de livraison et facture</b> avant de payer.`);
+    else if (R.some(r => r.ch.avoir > 0)) add(3, '+', 'Tu as repéré une erreur de facturation et obtenu un avoir : bon réflexe !');
+    // trésorerie
+    const neg = R.filter(r => r.cash < 0).map(r => r.week);
+    if (neg.length) add(8, '-', `Ta trésorerie était <b>négative ${wl(neg)}</b> : la banque t'a facturé des agios. ${f.loan ? 'Le prêt a aidé, mais il coûte des intérêts.' : 'Un prêt demandé à temps aurait coûté moins cher que le découvert.'}`);
+    // informations
+    if (!R.some(r => r.dsum && r.dsum.info)) add(5, '-', "Tu n'as utilisé aucune étude ni enquête : tu as pris tes décisions à l'aveugle. S'informer coûte un peu, mais évite de grosses erreurs.");
+    // évènements
+    for (const e of g.events) {
+      const r = R.find(x => x.week === e.week), nx = R.find(x => x.week === e.week + 1); if (!r) continue;
+      const ev = EVENEMENTS[e.id];
+      if ((e.id === 'fete' || e.id === 'presse') && r.lostRatio > 0.08) add(6, '-', `Semaine ${e.week} (${ev.nom}) : la demande a bondi et tu as perdu ${Math.round(r.lostRatio * 100)} % des clients. Les heures supplémentaires ou un stock renforcé auraient permis d'en profiter.`);
+      if ((e.id === 'fete' || e.id === 'presse') && r.lostRatio <= 0.08) add(2, '+', `Semaine ${e.week} (${ev.nom}) : tu as absorbé le surplus de clients.`);
+      if (e.id === 'fournisseur') { const after = nx || r; const up = pack.prestations.some(p => after.prices[p.k] > r.prices[p.k] + 0.01); if (!up) add(6, '-', `Après la hausse des prix fournisseurs (semaine ${e.week}), tu n'as pas revu tes prix : ta marge a diminué. Quand un coût augmente, recalcule ton coût de revient.`); }
+      if (e.id === 'lowcost') { const dn = (nx || r).lostRatio; const prev = R.find(x => x.week === e.week - 1); if (prev && r.ca < prev.ca * 0.9) add(5, '-', `Semaine ${e.week} : l'arrivée d'un concurrent low-cost t'a fait perdre du chiffre d'affaires. Face à lui, mise sur la qualité, l'accueil et la fidélité plutôt que sur une guerre des prix.`); }
+      if (e.id === 'maladie' && r.lostRatio > 0.08) add(4, '-', `Semaine ${e.week} (épidémie) : un salarié absent, des clients perdus. Les heures supplémentaires servent à ce genre de situation.`);
+    }
+    // diagnostic
+    const dg = f.diag.filter(x => x.week > 1);
+    const empty = dg.filter(x => !x.text || x.text.trim().length < 10).length;
+    if (dg.length && empty > dg.length / 2) add(4, '-', 'Ton journal de bord est souvent vide : écrire son diagnostic oblige à analyser avant de décider.');
+    if (f.cum.res > 0) add(1, '+', `Ton entreprise termine avec un résultat cumulé positif de ${Math.round(f.cum.res).toLocaleString('fr-FR')} €.`);
+    out.sort((a, b) => b.pri - a.pri);
+    const bad = out.filter(x => x.kind === '-').slice(0, 5), good = out.filter(x => x.kind === '+').slice(0, 3);
+    return [...bad, ...good].map(({ kind, m }) => ({ kind, m }));
   }
 
   // Vue élève (sans variables cachées)
@@ -520,14 +581,14 @@ const ENG = (() => {
       staff: f.staff.map(s => ({ id: s.id, nom: s.nom, wage: s.wage, wsr: s.wsr, since: s.since, newbie: s.newbie > 0 })),
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
-      loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, cr: g.options.guide || pack.simple ? coutRevient(g, f) : { coutMin: coutRevient(g, f).coutMin }, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
+      loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, aide: g.options.aide ?? (g.options.guide ? 2 : 0), cr: (g.options.aide ?? 2) === 2 || (pack.simple && g.options.guide) ? coutRevient(g, f) : { coutMin: coutRevient(g, f).coutMin }, recos: g.phase === 'end' ? recos(g, f) : null, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
       hints: f.hints, qcmDone: f.qcm.map(q => q.week), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
       dec: f.dec
     };
   }
   function publicView(g) {
     return {
-      code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, options: { qcm: g.options.qcm, auto: g.options.auto, guide: g.options.guide, paie: g.options.paie, duree: g.options.duree, aideCout: g.options.aideCout },
+      code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, paused: !!g.paused, qcmWeeks: qcmWeeks(g), options: { qcm: g.options.qcm, auto: g.options.auto, guide: g.options.guide, paie: g.options.paie, duree: g.options.duree, aideCout: g.options.aideCout },
       news: g.news, deadline: g.deadline, qcmBonus: qcmOpen(g) || (g.phase === 'brief' ? false : false), scenario: g.scenario.nom, nextEvents: g.events.filter(e => e.week === g.week).map(e => EVENEMENTS[e.id].annonce),
       board: g.order.map(t => { const f = g.firms[t]; return { t, avatar: f.avatar, mood: mood(f), nom: f.nom, student: f.student, pack: f.pack, rank: f.rank, prevRank: f.prevRank, rent: r2(rentab(f)), res: r2(f.cum.res), cash: f.cash, validated: f.validated, ca: f.results.length ? f.results[f.results.length - 1].ca : 0 }; })
     };
@@ -544,8 +605,9 @@ const ENG = (() => {
     if (down) return 'triste';
     return L.res > 0 && f.cash > 0 ? 'fier' : 'neutre';
   }
-  const qcmOpen = g => g.options.qcm && g.phase === 'decide' && (g.week === 4 || g.week === 7 || (g.weeks < 8 && g.week === 3));
+  const qcmWeeks = g => { const a = Math.max(2, Math.ceil(g.weeks * 0.45)); return g.weeks >= 6 ? [a, g.weeks - 1] : [a]; };
+  const qcmOpen = g => g.options.qcm && g.phase === 'decide' && qcmWeeks(g).includes(g.week);
 
-  return { PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

@@ -210,3 +210,4 @@ tr.sel{background:#fff9db}
   .bilan .kpis{grid-template-columns:repeat(4,1fr)}
   body{background:#fff}
 }
+.form label.row{display:flex!important;flex-direction:row;align-items:center;gap:10px}
