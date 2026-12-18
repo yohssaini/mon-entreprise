@@ -238,3 +238,46 @@ const QCM_FILIERE = {
 };
 
 if (typeof module !== 'undefined') module.exports = { PACKS, PRENOMS, NOMS, SOUHAITS, SCENARIOS, EVENEMENTS, AVIS, SIGNAUX, INDICES, DIAG_LIB, QCM, QCM_FILIERE };
+
+/* ---------- Dossier professionnel (briefing) ---------- */
+const DOSSIER = {
+  coiffure: {
+    intro: "Tu reprends un salon de coiffure de quartier. Deux coiffeuses y travaillent déjà. L'ancienne gérante te laisse ses chiffres : à toi de fixer des prix qui couvrent tes coûts sans faire fuir la clientèle.",
+    fixes: [['Loyer du local', 360], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel de caisse, téléphone', 40], ['Amortissement du matériel (fauteuils, bacs, séchoirs)', 90]],
+    produits: {
+      cf: [['Shampooing', 'bidon de 1 L à 25 €', '20 ml', 0.5], ['Soin après-shampooing', 'flacon de 1 L à 40 €', '15 ml', 0.6], ['Produit coiffant et laque', '', '1 dose', 1.1], ['Serviette (lavage)', '', '1', 0.8]],
+      co: [['Tube de coloration', 'tube de 60 ml à 9 €', '1 tube', 9], ['Oxydant', 'bidon de 1 L à 20 €', '60 ml', 1.2], ['Shampooing technique', 'bidon de 1 L à 30 €', '30 ml', 0.9], ['Soin post-couleur', 'flacon de 1 L à 48 €', '25 ml', 1.2], ['Gants, papier, serviette', '', '1 lot', 1.7]],
+      ch: [['Shampooing', 'bidon de 1 L à 25 €', '20 ml', 0.5], ['Cire ou gel coiffant', 'pot de 100 ml à 10 €', '5 ml', 0.5], ['Serviette (lavage)', '', '1', 0.5]]
+    },
+    clientsSem: 80, coef: 'Dans la coiffure, le prix de vente HT se situe en général entre 1,3 et 1,5 fois le coût de revient.'
+  },
+  esthetique: {
+    intro: "Tu reprends un institut de beauté avec deux esthéticiennes. Les cabines sont équipées, la clientèle existe. À toi de calculer ce que coûte vraiment chaque soin avant d'afficher tes tarifs.",
+    fixes: [['Loyer (boutique et 2 cabines)', 380], ['Électricité, eau, chauffage', 70], ['Assurance, logiciel, téléphone', 45], ['Amortissement du matériel (tables, appareils, linge)', 105]],
+    produits: {
+      sv: [['Crème démaquillante et lotion', 'flacon de 500 ml à 30 €', '20 ml', 1.2], ['Gommage et masque', 'pot de 250 ml à 45 €', '30 ml', 5.4], ['Sérum et crème de soin', '', '1 dose', 1.6], ['Coton, linge jetable', '', '1 lot', 0.8]],
+      ep: [['Cire tiède', 'pot de 800 ml à 24 €', '80 ml', 2.4], ['Bandes et spatules', '', '1 lot', 0.8], ['Lotion après-épilation', 'flacon de 500 ml à 16 €', '25 ml', 0.8]],
+      ma: [['Vernis et base', 'flacon de 15 ml à 9 €', '5 ml', 3], ['Dissolvant, coton', '', '1 lot', 0.6], ['Limes, bâtonnets', '', '1 lot', 0.9], ['Crème mains', '', '1 dose', 0.5]]
+    },
+    clientsSem: 78, coef: "Dans l'esthétique, le prix de vente HT se situe en général entre 1,2 et 1,7 fois le coût de revient (les soins du visage rapportent plus que la manucure)."
+  },
+  prothese: {
+    intro: "Tu reprends un laboratoire de prothèse dentaire. Tes clients sont les cabinets dentaires du secteur, qui te commandent des couronnes. Deux prothésistes travaillent avec toi.",
+    fixes: [['Loyer du laboratoire', 380], ['Électricité (four, aspiration)', 110], ['Assurance, logiciel, livraisons', 70], ['Amortissement (four céramique, scanner, fraiseuse)', 140]],
+    produits: { cr: [['Alliage métallique', 'lingot de 50 g à 90 €', '10 g', 18], ['Poudre céramique', 'flacon de 50 g à 75 €', '10 g', 15], ['Plâtre, cire, fraises usées', '', '1 lot', 7]] },
+    clientsSem: 25, coef: 'Dans la prothèse dentaire, le prix de vente HT se situe en général entre 1,3 et 1,5 fois le coût de revient.'
+  },
+  assp: {
+    intro: "Tu diriges un petit service d'aide à domicile : trois aides à domicile interviennent chez des personnes âgées. Attention, le temps de trajet entre deux domiciles est payé mais pas facturé.",
+    fixes: [['Bureau et téléphone', 70], ['Assurance responsabilité civile', 30], ['Logiciel de planning', 20]],
+    produits: { ad: [['Frais de déplacement (kilomètres)', '0,30 € par km', '4 km', 1.2], ['Gants, produits d\'hygiène', '', '1 lot', 0.3]] },
+    clientsSem: 75, coef: "Dans l'aide à domicile, le prix de l'heure se situe en général entre 1,1 et 1,25 fois son coût de revient : les marges sont faibles."
+  },
+  aepa: {
+    intro: "Tu diriges une micro-crèche. La loi impose au moins un adulte pour 5 enfants. Trois auxiliaires travaillent avec toi. Une journée d'accueil dure 10 heures.",
+    fixes: [['Loyer du local', 260], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel', 40], ['Jeux, mobilier (amortissement)', 40]],
+    produits: { je: [['Repas et goûter', '', '1 jour', 3.5], ['Couches et produits d\'hygiène', '', '1 jour', 1.5]] },
+    clientsSem: 46, coef: "Dans l'accueil de jeunes enfants, le prix de la journée se situe en général entre 1,1 et 1,25 fois son coût de revient."
+  }
+};
+if (typeof module !== 'undefined') module.exports.DOSSIER = DOSSIER;

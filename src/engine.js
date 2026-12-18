@@ -12,7 +12,7 @@ const ENG = (() => {
   const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
   const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const GAMME = { eco: { cout: 0.7, q: 0.88, attr: 0.98, nom: 'Économique' }, std: { cout: 1, q: 1, attr: 1, nom: 'Standard' }, prem: { cout: 1.45, q: 1.12, attr: 1.04, nom: 'Premium' } };
-  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60;
+  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60, PSY = 90;
 
   function newGame(opts) {
     const seed = opts.seed ?? Math.floor(Math.random() * 1e9);
@@ -27,7 +27,7 @@ const ENG = (() => {
     for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
     return {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
-      options: { aideCout: !!opts.aideCout, qcm: opts.qcm !== false, duree: opts.duree || 240 },
+      options: { aideCout: !!opts.aideCout, qcm: opts.qcm !== false, duree: opts.duree || 240, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       events: auto, mods: { cout: 1, lowcost: false, smic: 1 }, news: [],
       firms: {}, order: [], history: [], deadline: null
@@ -53,7 +53,7 @@ const ENG = (() => {
       token, student: String(student).slice(0, 30), nom: String(nomEnt).slice(0, 40), pack: packId,
       cash: pack.tresor, rep: 52, pub: 0, prices, gamme: 'std', horaires: 'normal', ot: 0,
       staff, candidates: [], cum: { ca: 0, res: 0 }, results: [], diag: [], qcm: [], seenQ: [], hints: [],
-      validated: false, dec: null, rank: null, prevRank: null
+      validated: false, dec: null, rank: null, prevRank: null, avatar: null
     };
     g.order.push(token);
     return g.firms[token];
@@ -79,7 +79,7 @@ const ENG = (() => {
   }
 
   function defaultDec(f) {
-    return { prices: { ...f.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: 0, training: null, pub: 0, gamme: f.gamme, horaires: f.horaires, survey: false, interviews: false, study: false, diag: '' };
+    return { prices: { ...f.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: 0, training: null, pub: 0, gamme: f.gamme, horaires: f.horaires, survey: false, interviews: false, study: false, psy: false, diag: '' };
   }
 
   function sanitizeDec(g, f, d) {
@@ -92,7 +92,7 @@ const ENG = (() => {
     out.fire = (d.fire || []).filter(x => ids.has(x)).slice(0, 3);
     if (d.hire && f.candidates.some(c => c.id === d.hire)) out.hire = d.hire;
     out.annonce = !!d.annonce;
-    out.interviews = !!d.interviews;
+    out.interviews = !!d.interviews; out.psy = !!d.psy;
     if (!pack.simple) {
       out.ot = [0, 4, 8].includes(+d.ot) ? +d.ot : 0;
       if (d.training && ids.has(d.training)) out.training = d.training;
@@ -161,6 +161,7 @@ const ENG = (() => {
       if (d.annonce) c.cost.recrut += ANNONCE;
       if (d.survey) c.cost.enquetes += ENQUETE;
       if (d.study) c.cost.enquetes += ETUDE;
+      if (d.psy) c.cost.enquetes += PSY;
       // absences
       const sickIdx = sick && f.staff.length ? Math.floor(r() * f.staff.length) : -1;
       c.cap = 0; c.present = [];
@@ -302,6 +303,7 @@ const ENG = (() => {
       }
       if (d.interviews) info.interviews = f.staff.map(s => ({ nom: s.nom, humeur: humeur(s.mot + s.boost), souhait: SOUHAITS[s.wish] }));
       if (d.study) info.study = Object.fromEntries(pack.prestations.map(p => [p.k, g._mkt[p.k]]));
+      if (d.psy) info.psy = Object.fromEntries(pack.prestations.map(p => { const c0 = p.ref * (1 + 0.01 * w) * (0.97 + r() * 0.06); const hi = g.scenario.sens >= 2.8 ? 1.12 : 1.22; return [p.k, { bas: r2(Math.round(c0 * 0.72 * 2) / 2), prix: r2(Math.round(c0 * 2) / 2), haut: r2(Math.round(c0 * hi * 2) / 2) }]; }));
       // candidats
       if (d.annonce) f.candidates = mkCandidates(g, f, r);
       const result = {
@@ -429,7 +431,7 @@ const ENG = (() => {
       staff: f.staff.map(s => ({ id: s.id, nom: s.nom, wage: s.wage, wsr: s.wsr, since: s.since, newbie: s.newbie > 0 })),
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
-      cr: g.options.aideCout || pack.simple ? coutRevient(g, f) : { coutMin: coutRevient(g, f).coutMin },
+      cr: g.options.aideCout || pack.simple ? coutRevient(g, f) : { coutMin: coutRevient(g, f).coutMin }, avatar: f.avatar, mood: mood(f), mods: { cout: g.mods.cout, smic: g.mods.smic },
       hints: f.hints, qcmDone: f.qcm.map(q => q.week), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
       dec: f.dec
     };
@@ -437,12 +439,24 @@ const ENG = (() => {
   function publicView(g) {
     return {
       code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, options: { qcm: g.options.qcm, duree: g.options.duree, aideCout: g.options.aideCout },
-      news: g.news, deadline: g.deadline, scenario: g.scenario.nom, nextEvents: g.events.filter(e => e.week === g.week).map(e => EVENEMENTS[e.id].annonce),
-      board: g.order.map(t => { const f = g.firms[t]; return { t, nom: f.nom, student: f.student, pack: f.pack, rank: f.rank, prevRank: f.prevRank, rent: r2(rentab(f)), res: r2(f.cum.res), cash: f.cash, validated: f.validated, ca: f.results.length ? f.results[f.results.length - 1].ca : 0 }; })
+      news: g.news, deadline: g.deadline, qcmBonus: qcmOpen(g) || (g.phase === 'brief' ? false : false), scenario: g.scenario.nom, nextEvents: g.events.filter(e => e.week === g.week).map(e => EVENEMENTS[e.id].annonce),
+      board: g.order.map(t => { const f = g.firms[t]; return { t, avatar: f.avatar, mood: mood(f), nom: f.nom, student: f.student, pack: f.pack, rank: f.rank, prevRank: f.prevRank, rent: r2(rentab(f)), res: r2(f.cum.res), cash: f.cash, validated: f.validated, ca: f.results.length ? f.results[f.results.length - 1].ca : 0 }; })
     };
+  }
+  // humeur du personnage selon les résultats
+  function mood(f) {
+    const R = f.results; if (!R.length) return 'neutre';
+    const L = R[R.length - 1], P = R[R.length - 2];
+    const up = f.prevRank && f.rank < f.prevRank, down = f.prevRank && f.rank > f.prevRank;
+    if (f.rank === 1 && R.length > 1) return 'nargue';
+    if (P && Math.abs(L.res - P.res) > Math.max(300, Math.abs(P.res) * 0.8)) return L.res > P.res ? 'surpris' : 'colere';
+    if (L.res < 0) return P && L.res < P.res ? 'colere' : 'triste';
+    if (up) return 'joie';
+    if (down) return 'triste';
+    return L.res > 0 && f.cash > 0 ? 'fier' : 'neutre';
   }
   const qcmOpen = g => g.options.qcm && g.phase === 'decide' && (g.week === 4 || g.week === 7 || (g.weeks < 8 && g.week === 3));
 
-  return { newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

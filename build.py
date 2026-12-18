@@ -2,7 +2,7 @@ import sys,re
 src='src/'
 css=open(src+'style.css').read()
 peer=open('src/peerjs.min.js').read()
-js='\n'.join(open(src+f).read() for f in ['data.js','engine.js','net.js','app.js'])
+js='\n'.join(open(src+f).read() for f in ['data.js','persos.js','engine.js','net.js','app.js'])
 js=js.replace('</script','<\\/script')
 peer=peer.replace('</script','<\\/script')
 html=f'''<!DOCTYPE html>
