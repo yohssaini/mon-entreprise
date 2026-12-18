@@ -8,7 +8,7 @@ const PACKS = {
       { k: 'co', nom: 'Couleur', min: 90, mat: 14, ref: 60, base: 16 },
       { k: 'ch', nom: 'Coupe homme', min: 25, mat: 1.5, ref: 20, base: 28 }
     ],
-    salaire: 12.5, fixes: 550, nbSal: 2, tresor: 4000,
+    salaire: 12.5, fixes: 550, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, matériel'
   },
   esthetique: {
@@ -19,28 +19,28 @@ const PACKS = {
       { k: 'ep', nom: 'Épilation jambes', min: 40, mat: 4, ref: 30, base: 30 },
       { k: 'ma', nom: 'Manucure', min: 40, mat: 5, ref: 28, base: 23 }
     ],
-    salaire: 12.5, fixes: 600, nbSal: 2, tresor: 4000,
+    salaire: 12.5, fixes: 600, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, cabines'
   },
   prothese: {
     id: 'prothese', nom: 'Laboratoire de prothèse dentaire', court: 'Prothèse', simple: true, couleur: '#1c7ed6',
     lieu: 'laboratoire', clients: 'commandes', metierSal: 'prothésiste',
     prestations: [{ k: 'cr', nom: 'Couronne céramique', min: 150, mat: 40, ref: 160, base: 25 }],
-    salaire: 14, fixes: 700, nbSal: 2, tresor: 5000,
+    salaire: 14, fixes: 700, nbSal: 2, tresor: 2500,
     fixesDetail: 'loyer, four, matériel, énergie'
   },
   assp: {
     id: 'assp', nom: "Service d'aide à domicile", court: 'ASSP', simple: true, couleur: '#2b8a3e',
     lieu: 'service', clients: 'heures demandées', metierSal: 'aide à domicile',
     prestations: [{ k: 'ad', nom: "Heure d'aide à domicile", min: 75, mat: 1.5, ref: 28, base: 75, note: '1 h facturée = 1 h 15 de travail avec le trajet' }],
-    salaire: 12.2, fixes: 120, nbSal: 3, tresor: 3000,
+    salaire: 12.2, fixes: 120, nbSal: 3, tresor: 1500,
     fixesDetail: 'bureau, téléphone, assurance'
   },
   aepa: {
     id: 'aepa', nom: 'Micro-crèche', court: 'AEPA', simple: true, couleur: '#e8590c',
     lieu: 'micro-crèche', clients: 'journées-enfant', metierSal: 'auxiliaire',
     prestations: [{ k: 'je', nom: "Journée d'accueil d'un enfant", min: 120, mat: 5, ref: 55, base: 46, note: '1 adulte pour 5 enfants sur 10 h' }],
-    salaire: 12.2, fixes: 400, nbSal: 3, tresor: 4000,
+    salaire: 12.2, fixes: 400, nbSal: 3, tresor: 2000,
     fixesDetail: 'loyer, repas, jeux, assurance'
   }
 };
