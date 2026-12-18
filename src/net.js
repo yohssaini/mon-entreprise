@@ -46,8 +46,17 @@ const NET = (() => {
         if (LOCAL) bc.postMessage({ to: 'host', from: myId, data: msg });
         else if (conn && conn.open) try { conn.send(msg); } catch (e) { }
       },
-      onReady: null, close() { closed = true; try { peer && peer.destroy(); } catch (e) { } }
+      onReady: null, close() { closed = true; clearInterval(hb); try { peer && peer.destroy(); } catch (e) { } },
+      pong() { lastPong = Date.now(); },
+      reconnect() { if (LOCAL || closed) return; lastPong = Date.now(); try { conn && conn.close(); } catch (e) { } if (peer && !peer.destroyed && peer.open) connect(); }
     };
+    // battement de cœur : si l'enseignant ne répond plus, on rouvre la connexion
+    let lastPong = Date.now();
+    const hb = setInterval(() => {
+      if (closed) return;
+      api.send({ t: 'ping' });
+      if (!LOCAL && conn && conn.open && Date.now() - lastPong > 12000) { onStatus('perdu'); api.reconnect(); }
+    }, 4000);
     if (LOCAL) {
       bc = new BroadcastChannel('eco-' + code.toUpperCase());
       bc.onmessage = e => { const { to, data } = e.data || {}; if (to === myId) onMsg(data); };
@@ -56,11 +65,13 @@ const NET = (() => {
     }
     const connect = () => {
       if (closed) return;
+      if (conn) { try { conn.removeAllListeners(); conn.close(); } catch (e) { } }
       conn = peer.connect(PREFIX + code.toLowerCase(), { reliable: true });
+      const me = conn;
       const timer = setTimeout(() => { if (!conn.open) { onStatus('lent'); } }, 6000);
-      conn.on('open', () => { clearTimeout(timer); backoff = 1500; onStatus('ok'); api.onReady && api.onReady(); });
-      conn.on('data', d => onMsg(d));
-      conn.on('close', () => { onStatus('perdu'); setTimeout(connect, backoff); backoff = Math.min(10000, backoff * 1.5); });
+      me.on('open', () => { clearTimeout(timer); backoff = 1500; lastPong = Date.now(); onStatus('ok'); api.onReady && api.onReady(); });
+      me.on('data', d => { lastPong = Date.now(); onMsg(d); });
+      me.on('close', () => { if (conn !== me) return; onStatus('perdu'); setTimeout(() => { if (conn === me) connect(); }, backoff); backoff = Math.min(10000, backoff * 1.5); });
       conn.on('error', () => { });
     };
     const makePeer = () => {

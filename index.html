@@ -235,8 +235,8 @@ const PACKS = {
     lieu: 'salon', clients: 'clientes', metierSal: 'coiffeur·se',
     prestations: [
       { k: 'cf', nom: 'Coupe femme', min: 45, mat: 3, ref: 32, base: 36 },
-      { k: 'co', nom: 'Couleur', min: 90, mat: 14, ref: 60, base: 16 },
-      { k: 'ch', nom: 'Coupe homme', min: 25, mat: 1.5, ref: 20, base: 28 }
+      { k: 'co', nom: 'Couleur', min: 90, mat: 14, ref: 70, base: 16 },
+      { k: 'ch', nom: 'Coupe homme', min: 25, mat: 1.5, ref: 17, base: 28 }
     ],
     salaire: 12.5, fixes: 550, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, matériel'
@@ -262,14 +262,14 @@ const PACKS = {
   assp: {
     id: 'assp', nom: "Service d'aide à domicile", court: 'ASSP', simple: true, couleur: '#2b8a3e',
     lieu: 'service', clients: 'heures demandées', metierSal: 'aide à domicile',
-    prestations: [{ k: 'ad', nom: "Heure d'aide à domicile", min: 75, mat: 1.5, ref: 28, base: 75, note: '1 h facturée = 1 h 15 de travail avec le trajet' }],
+    prestations: [{ k: 'ad', nom: "Heure d'aide à domicile", min: 75, mat: 1.5, ref: 30, base: 75, note: '1 h facturée = 1 h 15 de travail avec le trajet' }],
     salaire: 12.2, fixes: 120, nbSal: 3, tresor: 1500,
     fixesDetail: 'bureau, téléphone, assurance'
   },
   aepa: {
     id: 'aepa', nom: 'Micro-crèche', court: 'AEPA', simple: true, couleur: '#e8590c',
     lieu: 'micro-crèche', clients: 'journées-enfant', metierSal: 'auxiliaire',
-    prestations: [{ k: 'je', nom: "Journée d'accueil d'un enfant", min: 120, mat: 5, ref: 55, base: 46, note: '1 adulte pour 5 enfants sur 10 h' }],
+    prestations: [{ k: 'je', nom: "Journée d'accueil d'un enfant", min: 120, mat: 5, ref: 59, base: 46, note: '1 adulte pour 5 enfants sur 10 h' }],
     salaire: 12.2, fixes: 400, nbSal: 3, tresor: 2000,
     fixesDetail: 'loyer, repas, jeux, assurance'
   }
@@ -283,11 +283,11 @@ const SOUHAITS = {
 };
 
 const SCENARIOS = [
-  { id: 'croissance', nom: 'Quartier en plein essor', courbe: [1, 1.04, 1.09, 1.14, 1.18, 1.22, 1.25, 1.28, 1.3, 1.32], sens: 2.2 },
-  { id: 'fetes', nom: 'Approche des fêtes', courbe: [0.95, 1, 1.06, 1.12, 1.2, 1.32, 1.4, 1.1, 1.05, 1.1], sens: 2.0 },
-  { id: 'prix', nom: 'Clientèle attentive aux prix', courbe: [1, 1.05, 1.08, 1.12, 1.16, 1.2, 1.2, 1.24, 1.26, 1.28], sens: 3.0 },
-  { id: 'yoyo', nom: 'Marché irrégulier', courbe: [1, 1.12, 1.0, 1.18, 1.08, 1.25, 1.12, 1.3, 1.15, 1.3], sens: 2.4 },
-  { id: 'rentree', nom: 'Rentrée calme puis rush', courbe: [0.9, 0.95, 1.05, 1.18, 1.26, 1.3, 1.3, 1.28, 1.25, 1.25], sens: 2.2 }
+  { id: 'croissance', nom: 'Quartier en plein essor', courbe: [1, 1.04, 1.09, 1.14, 1.18, 1.22, 1.25, 1.28, 1.3, 1.32], sens: 1.8 },
+  { id: 'fetes', nom: 'Approche des fêtes', courbe: [0.95, 1, 1.06, 1.12, 1.2, 1.32, 1.4, 1.1, 1.05, 1.1], sens: 1.7 },
+  { id: 'prix', nom: 'Clientèle attentive aux prix', courbe: [1, 1.05, 1.08, 1.12, 1.16, 1.2, 1.2, 1.24, 1.26, 1.28], sens: 2.0 },
+  { id: 'yoyo', nom: 'Marché irrégulier', courbe: [1, 1.12, 1.0, 1.18, 1.08, 1.25, 1.12, 1.3, 1.15, 1.3], sens: 2.0 },
+  { id: 'rentree', nom: 'Rentrée calme puis rush', courbe: [0.9, 0.95, 1.05, 1.18, 1.26, 1.3, 1.3, 1.28, 1.25, 1.25], sens: 1.8 }
 ];
 
 const EVENEMENTS = {
@@ -513,13 +513,13 @@ const DOSSIER = {
     intro: "Tu diriges un petit service d'aide à domicile : trois aides à domicile interviennent chez des personnes âgées. Attention, le temps de trajet entre deux domiciles est payé mais pas facturé.",
     fixes: [['Bureau et téléphone', 70], ['Assurance responsabilité civile', 30], ['Logiciel de planning', 20]],
     produits: { ad: [['Frais de déplacement (kilomètres)', '0,30 € par km', '4 km', 1.2], ['Gants, produits d\'hygiène', '', '1 lot', 0.3]] },
-    clientsSem: 75, coef: "Dans l'aide à domicile, le prix de l'heure se situe en général entre 1,1 et 1,25 fois son coût de revient : les marges sont faibles."
+    clientsSem: 75, coef: "Dans l'aide à domicile, le prix de l'heure se situe en général entre 1,2 et 1,4 fois son coût de revient : les marges sont faibles."
   },
   aepa: {
     intro: "Tu diriges une micro-crèche. La loi impose au moins un adulte pour 5 enfants. Trois auxiliaires travaillent avec toi. Une journée d'accueil dure 10 heures.",
     fixes: [['Loyer du local', 260], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel', 40], ['Jeux, mobilier (amortissement)', 40]],
     produits: { je: [['Repas et goûter', '', '1 jour', 3.5], ['Couches et produits d\'hygiène', '', '1 jour', 1.5]] },
-    clientsSem: 46, coef: "Dans l'accueil de jeunes enfants, le prix de la journée se situe en général entre 1,1 et 1,25 fois son coût de revient."
+    clientsSem: 46, coef: "Dans l'accueil de jeunes enfants, le prix de la journée se situe en général entre 1,2 et 1,4 fois son coût de revient."
   }
 };
 if (typeof module !== 'undefined') module.exports.DOSSIER = DOSSIER;
@@ -1284,8 +1284,17 @@ const NET = (() => {
         if (LOCAL) bc.postMessage({ to: 'host', from: myId, data: msg });
         else if (conn && conn.open) try { conn.send(msg); } catch (e) { }
       },
-      onReady: null, close() { closed = true; try { peer && peer.destroy(); } catch (e) { } }
+      onReady: null, close() { closed = true; clearInterval(hb); try { peer && peer.destroy(); } catch (e) { } },
+      pong() { lastPong = Date.now(); },
+      reconnect() { if (LOCAL || closed) return; lastPong = Date.now(); try { conn && conn.close(); } catch (e) { } if (peer && !peer.destroyed && peer.open) connect(); }
     };
+    // battement de cœur : si l'enseignant ne répond plus, on rouvre la connexion
+    let lastPong = Date.now();
+    const hb = setInterval(() => {
+      if (closed) return;
+      api.send({ t: 'ping' });
+      if (!LOCAL && conn && conn.open && Date.now() - lastPong > 12000) { onStatus('perdu'); api.reconnect(); }
+    }, 4000);
     if (LOCAL) {
       bc = new BroadcastChannel('eco-' + code.toUpperCase());
       bc.onmessage = e => { const { to, data } = e.data || {}; if (to === myId) onMsg(data); };
@@ -1294,11 +1303,13 @@ const NET = (() => {
     }
     const connect = () => {
       if (closed) return;
+      if (conn) { try { conn.removeAllListeners(); conn.close(); } catch (e) { } }
       conn = peer.connect(PREFIX + code.toLowerCase(), { reliable: true });
+      const me = conn;
       const timer = setTimeout(() => { if (!conn.open) { onStatus('lent'); } }, 6000);
-      conn.on('open', () => { clearTimeout(timer); backoff = 1500; onStatus('ok'); api.onReady && api.onReady(); });
-      conn.on('data', d => onMsg(d));
-      conn.on('close', () => { onStatus('perdu'); setTimeout(connect, backoff); backoff = Math.min(10000, backoff * 1.5); });
+      me.on('open', () => { clearTimeout(timer); backoff = 1500; lastPong = Date.now(); onStatus('ok'); api.onReady && api.onReady(); });
+      me.on('data', d => { lastPong = Date.now(); onMsg(d); });
+      me.on('close', () => { if (conn !== me) return; onStatus('perdu'); setTimeout(() => { if (conn === me) connect(); }, backoff); backoff = Math.min(10000, backoff * 1.5); });
       conn.on('error', () => { });
     };
     const makePeer = () => {
@@ -1469,6 +1480,8 @@ const Student = {
     if (m.t === 'choosePack') { this.choosePack(m.packs); return; }
     if (m.t === 'err') { const el = $('#jmsg'); if (el) { el.textContent = m.m; $('#jgo').disabled = false; } return; }
     if (m.t === 'welcome') { this.token = m.token; store.set('eco-student', { code: this.code, token: m.token, student: this.name, firm: this.firm }); return; }
+    if (m.t === 'pong') { return; }
+    if (m.t === 'who') { this.net.onReady && this.net.onReady(); if (this.pendingVal) setTimeout(() => this.push(true), 800); return; }
     if (m.t === 'state') {
       const first = !this.me;
       const prevWeeks = this.me ? this.me.results.length : -1;
@@ -1588,11 +1601,21 @@ const Student = {
     const validated = me.validated;
     $('#bar').innerHTML = `<div><div class="tiny mut">Dépenses exceptionnelles prévues</div><div class="cost">${eur(this.estCost())}</div></div>
       <textarea id="diag" placeholder="Mon diagnostic : je pense que le problème principal de mon entreprise est… (obligatoire pour valider)" ${validated ? 'disabled' : ''}>${esc(d.diag)}</textarea>
-      ${validated ? `<span class="pill">Semaine validée ✓</span><button class="sec" id="unval">Modifier</button>` : `<button id="val">Valider ma semaine</button>`}`;
+      ${validated ? `<span class="pill">Semaine validée ✓</span><button class="sec" id="unval">Modifier</button>` : `<button id="val">Valider ma semaine</button>`}<div id="valerr" style="color:var(--bad);font-weight:700;font-size:13px;flex-basis:100%"></div>`;
+    if (validated) this.pendingVal = false;
     const ta = $('#diag'); ta.oninput = () => { d.diag = ta.value; this.push(); };
     $('#val') && ($('#val').onclick = () => {
-      if (me.results.length >= 1 && d.diag.trim().length < 10) { ta.focus(); ta.style.borderColor = 'var(--bad)'; ta.placeholder = 'Écris ton diagnostic (au moins une phrase) avant de valider.'; return; }
+      const er = $('#valerr');
+      if (me.results.length >= 1 && d.diag.trim().length < 10) { ta.focus(); ta.style.borderColor = 'var(--bad)'; er.textContent = '⚠ Écris d\'abord ton diagnostic (au moins une phrase), puis valide.'; return; }
+      this.pendingVal = true; const b = $('#val'); b.disabled = true; b.textContent = 'Envoi…'; er.textContent = '';
       this.push(true);
+      clearTimeout(this.valT);
+      this.valT = setTimeout(() => {
+        if (!this.pendingVal || this.me.validated) return;
+        er.textContent = '⚠ L\'enseignant n\'a pas reçu ta validation. Reconnexion… Réessaie dans quelques secondes.';
+        b.disabled = false; b.textContent = 'Valider ma semaine';
+        this.net.reconnect && this.net.reconnect();
+      }, 6000);
     });
     $('#unval') && ($('#unval').onclick = () => this.net.send({ t: 'dec', dec: this.dec, validate: false, unvalidate: true }));
   },
@@ -1965,7 +1988,9 @@ const Prof = {
       this.sendState(f.token); this.save(); this.renderGame(); this.toScreen();
       return;
     }
-    const token = this.conns[id]; const f = token && g.firms[token]; if (!f) return;
+    const token = this.conns[id]; const f = token && g.firms[token];
+    if (m.t === 'ping') { this.net.send(id, f ? { t: 'pong' } : { t: 'who' }); return; }
+    if (!f) { this.net.send(id, { t: 'who' }); return; }
     if (m.t === 'avatar' && ['lobby', 'brief', 'decide'].includes(g.phase) && PERSOS.LIST[f.pack].some(p => p.id === m.id)) { f.avatar = m.id; this.save(); this.sendState(token); this.toScreen(); this.renderGame(); return; }
     if (m.t === 'dec' && g.phase === 'brief') { f.dec = m.dec; this.save(); return; }
     if (m.t === 'paie' && g.phase === 'brief' && g.options.paie && !f.paieRes && Number.isInteger(m.idx)) { f.paieRes = m.idx === f.paie.err ? 'ok' : 'ko'; this.save(); this.sendState(token); this.renderGame(); return; }

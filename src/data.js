@@ -5,8 +5,8 @@ const PACKS = {
     lieu: 'salon', clients: 'clientes', metierSal: 'coiffeur·se',
     prestations: [
       { k: 'cf', nom: 'Coupe femme', min: 45, mat: 3, ref: 32, base: 36 },
-      { k: 'co', nom: 'Couleur', min: 90, mat: 14, ref: 60, base: 16 },
-      { k: 'ch', nom: 'Coupe homme', min: 25, mat: 1.5, ref: 20, base: 28 }
+      { k: 'co', nom: 'Couleur', min: 90, mat: 14, ref: 70, base: 16 },
+      { k: 'ch', nom: 'Coupe homme', min: 25, mat: 1.5, ref: 17, base: 28 }
     ],
     salaire: 12.5, fixes: 550, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, matériel'
@@ -32,14 +32,14 @@ const PACKS = {
   assp: {
     id: 'assp', nom: "Service d'aide à domicile", court: 'ASSP', simple: true, couleur: '#2b8a3e',
     lieu: 'service', clients: 'heures demandées', metierSal: 'aide à domicile',
-    prestations: [{ k: 'ad', nom: "Heure d'aide à domicile", min: 75, mat: 1.5, ref: 28, base: 75, note: '1 h facturée = 1 h 15 de travail avec le trajet' }],
+    prestations: [{ k: 'ad', nom: "Heure d'aide à domicile", min: 75, mat: 1.5, ref: 30, base: 75, note: '1 h facturée = 1 h 15 de travail avec le trajet' }],
     salaire: 12.2, fixes: 120, nbSal: 3, tresor: 1500,
     fixesDetail: 'bureau, téléphone, assurance'
   },
   aepa: {
     id: 'aepa', nom: 'Micro-crèche', court: 'AEPA', simple: true, couleur: '#e8590c',
     lieu: 'micro-crèche', clients: 'journées-enfant', metierSal: 'auxiliaire',
-    prestations: [{ k: 'je', nom: "Journée d'accueil d'un enfant", min: 120, mat: 5, ref: 55, base: 46, note: '1 adulte pour 5 enfants sur 10 h' }],
+    prestations: [{ k: 'je', nom: "Journée d'accueil d'un enfant", min: 120, mat: 5, ref: 59, base: 46, note: '1 adulte pour 5 enfants sur 10 h' }],
     salaire: 12.2, fixes: 400, nbSal: 3, tresor: 2000,
     fixesDetail: 'loyer, repas, jeux, assurance'
   }
@@ -53,11 +53,11 @@ const SOUHAITS = {
 };
 
 const SCENARIOS = [
-  { id: 'croissance', nom: 'Quartier en plein essor', courbe: [1, 1.04, 1.09, 1.14, 1.18, 1.22, 1.25, 1.28, 1.3, 1.32], sens: 2.2 },
-  { id: 'fetes', nom: 'Approche des fêtes', courbe: [0.95, 1, 1.06, 1.12, 1.2, 1.32, 1.4, 1.1, 1.05, 1.1], sens: 2.0 },
-  { id: 'prix', nom: 'Clientèle attentive aux prix', courbe: [1, 1.05, 1.08, 1.12, 1.16, 1.2, 1.2, 1.24, 1.26, 1.28], sens: 3.0 },
-  { id: 'yoyo', nom: 'Marché irrégulier', courbe: [1, 1.12, 1.0, 1.18, 1.08, 1.25, 1.12, 1.3, 1.15, 1.3], sens: 2.4 },
-  { id: 'rentree', nom: 'Rentrée calme puis rush', courbe: [0.9, 0.95, 1.05, 1.18, 1.26, 1.3, 1.3, 1.28, 1.25, 1.25], sens: 2.2 }
+  { id: 'croissance', nom: 'Quartier en plein essor', courbe: [1, 1.04, 1.09, 1.14, 1.18, 1.22, 1.25, 1.28, 1.3, 1.32], sens: 1.8 },
+  { id: 'fetes', nom: 'Approche des fêtes', courbe: [0.95, 1, 1.06, 1.12, 1.2, 1.32, 1.4, 1.1, 1.05, 1.1], sens: 1.7 },
+  { id: 'prix', nom: 'Clientèle attentive aux prix', courbe: [1, 1.05, 1.08, 1.12, 1.16, 1.2, 1.2, 1.24, 1.26, 1.28], sens: 2.0 },
+  { id: 'yoyo', nom: 'Marché irrégulier', courbe: [1, 1.12, 1.0, 1.18, 1.08, 1.25, 1.12, 1.3, 1.15, 1.3], sens: 2.0 },
+  { id: 'rentree', nom: 'Rentrée calme puis rush', courbe: [0.9, 0.95, 1.05, 1.18, 1.26, 1.3, 1.3, 1.28, 1.25, 1.25], sens: 1.8 }
 ];
 
 const EVENEMENTS = {
@@ -283,13 +283,13 @@ const DOSSIER = {
     intro: "Tu diriges un petit service d'aide à domicile : trois aides à domicile interviennent chez des personnes âgées. Attention, le temps de trajet entre deux domiciles est payé mais pas facturé.",
     fixes: [['Bureau et téléphone', 70], ['Assurance responsabilité civile', 30], ['Logiciel de planning', 20]],
     produits: { ad: [['Frais de déplacement (kilomètres)', '0,30 € par km', '4 km', 1.2], ['Gants, produits d\'hygiène', '', '1 lot', 0.3]] },
-    clientsSem: 75, coef: "Dans l'aide à domicile, le prix de l'heure se situe en général entre 1,1 et 1,25 fois son coût de revient : les marges sont faibles."
+    clientsSem: 75, coef: "Dans l'aide à domicile, le prix de l'heure se situe en général entre 1,2 et 1,4 fois son coût de revient : les marges sont faibles."
   },
   aepa: {
     intro: "Tu diriges une micro-crèche. La loi impose au moins un adulte pour 5 enfants. Trois auxiliaires travaillent avec toi. Une journée d'accueil dure 10 heures.",
     fixes: [['Loyer du local', 260], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel', 40], ['Jeux, mobilier (amortissement)', 40]],
     produits: { je: [['Repas et goûter', '', '1 jour', 3.5], ['Couches et produits d\'hygiène', '', '1 jour', 1.5]] },
-    clientsSem: 46, coef: "Dans l'accueil de jeunes enfants, le prix de la journée se situe en général entre 1,1 et 1,25 fois son coût de revient."
+    clientsSem: 46, coef: "Dans l'accueil de jeunes enfants, le prix de la journée se situe en général entre 1,2 et 1,4 fois son coût de revient."
   }
 };
 if (typeof module !== 'undefined') module.exports.DOSSIER = DOSSIER;

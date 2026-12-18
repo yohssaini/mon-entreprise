@@ -150,6 +150,8 @@ const Student = {
     if (m.t === 'choosePack') { this.choosePack(m.packs); return; }
     if (m.t === 'err') { const el = $('#jmsg'); if (el) { el.textContent = m.m; $('#jgo').disabled = false; } return; }
     if (m.t === 'welcome') { this.token = m.token; store.set('eco-student', { code: this.code, token: m.token, student: this.name, firm: this.firm }); return; }
+    if (m.t === 'pong') { return; }
+    if (m.t === 'who') { this.net.onReady && this.net.onReady(); if (this.pendingVal) setTimeout(() => this.push(true), 800); return; }
     if (m.t === 'state') {
       const first = !this.me;
       const prevWeeks = this.me ? this.me.results.length : -1;
@@ -269,11 +271,21 @@ const Student = {
     const validated = me.validated;
     $('#bar').innerHTML = `<div><div class="tiny mut">Dépenses exceptionnelles prévues</div><div class="cost">${eur(this.estCost())}</div></div>
       <textarea id="diag" placeholder="Mon diagnostic : je pense que le problème principal de mon entreprise est… (obligatoire pour valider)" ${validated ? 'disabled' : ''}>${esc(d.diag)}</textarea>
-      ${validated ? `<span class="pill">Semaine validée ✓</span><button class="sec" id="unval">Modifier</button>` : `<button id="val">Valider ma semaine</button>`}`;
+      ${validated ? `<span class="pill">Semaine validée ✓</span><button class="sec" id="unval">Modifier</button>` : `<button id="val">Valider ma semaine</button>`}<div id="valerr" style="color:var(--bad);font-weight:700;font-size:13px;flex-basis:100%"></div>`;
+    if (validated) this.pendingVal = false;
     const ta = $('#diag'); ta.oninput = () => { d.diag = ta.value; this.push(); };
     $('#val') && ($('#val').onclick = () => {
-      if (me.results.length >= 1 && d.diag.trim().length < 10) { ta.focus(); ta.style.borderColor = 'var(--bad)'; ta.placeholder = 'Écris ton diagnostic (au moins une phrase) avant de valider.'; return; }
+      const er = $('#valerr');
+      if (me.results.length >= 1 && d.diag.trim().length < 10) { ta.focus(); ta.style.borderColor = 'var(--bad)'; er.textContent = '⚠ Écris d\'abord ton diagnostic (au moins une phrase), puis valide.'; return; }
+      this.pendingVal = true; const b = $('#val'); b.disabled = true; b.textContent = 'Envoi…'; er.textContent = '';
       this.push(true);
+      clearTimeout(this.valT);
+      this.valT = setTimeout(() => {
+        if (!this.pendingVal || this.me.validated) return;
+        er.textContent = '⚠ L\'enseignant n\'a pas reçu ta validation. Reconnexion… Réessaie dans quelques secondes.';
+        b.disabled = false; b.textContent = 'Valider ma semaine';
+        this.net.reconnect && this.net.reconnect();
+      }, 6000);
     });
     $('#unval') && ($('#unval').onclick = () => this.net.send({ t: 'dec', dec: this.dec, validate: false, unvalidate: true }));
   },
@@ -646,7 +658,9 @@ const Prof = {
       this.sendState(f.token); this.save(); this.renderGame(); this.toScreen();
       return;
     }
-    const token = this.conns[id]; const f = token && g.firms[token]; if (!f) return;
+    const token = this.conns[id]; const f = token && g.firms[token];
+    if (m.t === 'ping') { this.net.send(id, f ? { t: 'pong' } : { t: 'who' }); return; }
+    if (!f) { this.net.send(id, { t: 'who' }); return; }
     if (m.t === 'avatar' && ['lobby', 'brief', 'decide'].includes(g.phase) && PERSOS.LIST[f.pack].some(p => p.id === m.id)) { f.avatar = m.id; this.save(); this.sendState(token); this.toScreen(); this.renderGame(); return; }
     if (m.t === 'dec' && g.phase === 'brief') { f.dec = m.dec; this.save(); return; }
     if (m.t === 'paie' && g.phase === 'brief' && g.options.paie && !f.paieRes && Number.isInteger(m.idx)) { f.paieRes = m.idx === f.paie.err ? 'ok' : 'ko'; this.save(); this.sendState(token); this.renderGame(); return; }
