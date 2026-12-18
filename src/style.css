@@ -48,7 +48,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(max-width:800px){.home{grid-template-columns:1fr}}
 
 /* ---------- Élève ---------- */
-.app{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:100vh}
+.app{display:grid;grid-template-columns:230px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;min-height:100vh}
 .top{grid-column:1/-1;background:var(--ink);color:#fff;padding:10px 18px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .top .name{font-weight:800;font-size:19px}
 .top .kv{display:grid;line-height:1.15}
@@ -173,3 +173,16 @@ tr.sel{background:#fff9db}
 .overlay .closeov{position:fixed;top:14px;right:14px;z-index:61;background:#fff;color:#16191d}
 .pod .perso{display:block;margin:0 auto}
 .lb{margin-top:38px}
+
+.side{background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.side .nav{border-right:0}
+.bigav{margin-top:auto;padding:14px 10px 20px;display:grid;justify-items:center;text-align:center;gap:4px;position:sticky;bottom:80px}
+.bigav .bub.big{margin:0 0 6px;font-size:15px;white-space:normal;max-width:200px}
+.small-pick{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.small-pick .pk{padding:6px}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.doc{border:1px solid #ced4da;border-radius:8px;padding:12px;background:#fffdf7;font-size:14px;box-shadow:2px 3px 0 #0001}
+.doc h4{margin:0 0 6px;font-size:15px;border-bottom:2px solid var(--ink);padding-bottom:4px}
+.doc td,.doc th{padding:4px 6px}
+@media(max-width:760px){.side{flex-direction:column}.bigav{display:none}}
+.form label.packopt{display:flex}

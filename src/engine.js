@@ -12,6 +12,15 @@ const ENG = (() => {
   const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
   const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
   const GAMME = { eco: { cout: 0.7, q: 0.88, attr: 0.98, nom: 'Économique' }, std: { cout: 1, q: 1, attr: 1, nom: 'Standard' }, prem: { cout: 1.45, q: 1.12, attr: 1.04, nom: 'Premium' } };
+  const STOCKP = ['coiffure', 'esthetique', 'prothese'], PORT = 25;
+  // paramètres du métier, avec les réglages éventuels de l'enseignant
+  function PK(g, id) {
+    const b = PACKS[id], c = g.custom && g.custom[id]; if (!c) return b;
+    return { ...b, tresor: c.tresor > 0 ? +c.tresor : b.tresor, salaire: c.mensuel > 0 ? Math.round(c.mensuel / 151.67 * 100) / 100 : b.salaire,
+      prestations: b.prestations.map(p => ({ ...p, ref: c.refs && c.refs[p.k] > 0 ? +c.refs[p.k] : p.ref })) };
+  }
+  const stockOn = (g, f) => !!g.options.stock && STOCKP.includes(f.pack);
+  const kitPrice = (g, f, p) => r2(p.mat * GAMME[f.gamme].cout * g.mods.cout);
   const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60, PSY = 90;
 
   function newGame(opts) {
@@ -27,7 +36,7 @@ const ENG = (() => {
     for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
     return {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
-      options: { aideCout: !!opts.aideCout, qcm: opts.qcm !== false, duree: opts.duree || 240, brief: opts.brief ?? 300 },
+      custom: opts.custom || null, options: { stock: opts.stock !== false, aideCout: !!opts.aideCout, qcm: opts.qcm !== false, duree: opts.duree || 240, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       events: auto, mods: { cout: 1, lowcost: false, smic: 1 }, news: [],
       firms: {}, order: [], history: [], deadline: null
@@ -44,16 +53,17 @@ const ENG = (() => {
   }
 
   function addFirm(g, token, student, nomEnt, packId) {
-    const pack = PACKS[packId];
+    const pack = PK(g, packId);
     const r = rng(g.seed ^ hash(token));
     const staff = []; const used = new Set();
     for (let i = 0; i < pack.nbSal; i++) { let s; do { s = mkStaff(r, pack, i); } while (used.has(s.nom)); used.add(s.nom); staff.push(s); }
-    const prices = {}; pack.prestations.forEach(p => prices[p.k] = p.ref);
+    const prices = {}; pack.prestations.forEach(p => prices[p.k] = Math.round(p.ref * 0.85 * 2) / 2);
+    const stock = {}; pack.prestations.forEach(p => stock[p.k] = Math.round(p.base * 2));
     g.firms[token] = {
       token, student: String(student).slice(0, 30), nom: String(nomEnt).slice(0, 40), pack: packId,
       cash: pack.tresor, rep: 52, pub: 0, prices, gamme: 'std', horaires: 'normal', ot: 0,
       staff, candidates: [], cum: { ca: 0, res: 0 }, results: [], diag: [], qcm: [], seenQ: [], hints: [],
-      validated: false, dec: null, rank: null, prevRank: null, avatar: null
+      validated: false, dec: null, rank: null, prevRank: null, avatar: null, stock, order: null, docs: null
     };
     g.order.push(token);
     return g.firms[token];
@@ -61,7 +71,7 @@ const ENG = (() => {
 
   // Coût de revient unitaire (pédagogique) sur la base de la semaine
   function coutRevient(g, f) {
-    const pack = PACKS[f.pack];
+    const pack = PK(g, f.pack);
     const salH = f.staff.reduce((s, x) => s + x.wage, 0) / Math.max(1, f.staff.length);
     const coutMin = salH * (1 + CHARGES) / 60;
     const last = f.results[f.results.length - 1];
@@ -79,11 +89,11 @@ const ENG = (() => {
   }
 
   function defaultDec(f) {
-    return { prices: { ...f.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: 0, training: null, pub: 0, gamme: f.gamme, horaires: f.horaires, survey: false, interviews: false, study: false, psy: false, diag: '' };
+    return { prices: { ...f.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: 0, training: null, pub: 0, gamme: f.gamme, horaires: f.horaires, survey: false, interviews: false, study: false, psy: false, order: {}, contest: false, diag: '' };
   }
 
   function sanitizeDec(g, f, d) {
-    const pack = PACKS[f.pack]; const out = defaultDec(f);
+    const pack = PK(g, f.pack); const out = defaultDec(f);
     if (!d || typeof d !== 'object') return out;
     for (const p of pack.prestations) { const v = Number(d.prices?.[p.k]); if (isFinite(v) && v > 0) out.prices[p.k] = clamp(r2(v), 1, p.ref * 5); }
     const ids = new Set(f.staff.map(s => s.id));
@@ -92,7 +102,8 @@ const ENG = (() => {
     out.fire = (d.fire || []).filter(x => ids.has(x)).slice(0, 3);
     if (d.hire && f.candidates.some(c => c.id === d.hire)) out.hire = d.hire;
     out.annonce = !!d.annonce;
-    out.interviews = !!d.interviews; out.psy = !!d.psy;
+    out.interviews = !!d.interviews; out.psy = !!d.psy; out.contest = !!d.contest;
+    if (stockOn(g, f)) for (const p of pack.prestations) { const q = Math.floor(Number(d.order?.[p.k])); if (q > 0) out.order[p.k] = Math.min(q, 999); }
     if (!pack.simple) {
       out.ot = [0, 4, 8].includes(+d.ot) ? +d.ot : 0;
       if (d.training && ids.has(d.training)) out.training = d.training;
@@ -122,11 +133,37 @@ const ENG = (() => {
     const ctx = {};
     // 1. appliquer décisions
     for (const f of firms) {
-      const pack = PACKS[f.pack];
+      const pack = PK(g, f.pack);
       const r = rng(g.seed + w * 7919 + hash(f.token));
       const d = f.dec = sanitizeDec(g, f, f.dec);
       const c = ctx[f.token] = { r, pack, cost: { primes: 0, formation: 0, recrut: 0, indem: 0, pub: d.pub, enquetes: 0 }, msgs: [], fired: [], hired: null, trained: null };
       f.prices = { ...d.prices }; f.gamme = d.gamme; f.horaires = d.horaires; f.ot = d.ot;
+      c.stockCash = 0; c.cost.avoir = 0; c.cost.perteFact = 0; c.cost.port = 0; c.cost.litige = 0;
+      if (stockOn(g, f)) {
+        const D = f.docs;
+        if (D && !D.closed) {
+          D.closed = true;
+          if (d.contest) {
+            if (D.err) { c.cost.avoir = r2(D.totalFact - D.totalJuste); c.msgs.push({ t: 'rh', m: `Contestation acceptée : le fournisseur te rembourse ${c.cost.avoir.toLocaleString('fr-FR')} € (avoir).` }); D.res = 'ok'; }
+            else { c.cost.litige = 30; c.msgs.push({ t: 'alerte', m: 'Contestation refusée : la facture du fournisseur était juste. Frais de gestion : 30 €.' }); D.res = 'faux'; }
+          } else if (D.err) { c.cost.perteFact = r2(D.totalFact - D.totalJuste); c.msgs.push({ t: 'alerte', m: `La facture fournisseur de la semaine ${D.week} contenait une erreur que tu n'as pas contestée : ${c.cost.perteFact.toLocaleString('fr-FR')} € perdus.` }); D.res = 'perdu'; }
+        }
+        f.docs = null;
+        if (f.order) {
+          const lines = pack.prestations.filter(p => f.order[p.k] > 0).map(p => ({ k: p.k, nom: p.nom, cmd: f.order[p.k], pu: r2(kitPrice(g, f, p) * (f.order[p.k] >= 50 ? 0.95 : 1)) }));
+          lines.forEach(l => l.liv = l.cmd);
+          if (lines.length && r() < 0.25) { const l = pick(r, lines); l.liv = Math.floor(l.cmd * 0.7); }
+          const fact = lines.map(l => ({ k: l.k, nom: l.nom, q: l.liv, pu: l.pu }));
+          let err = false;
+          if (fact.length && r() < 0.3) { const i = Math.floor(r() * fact.length); if (lines[i].liv < lines[i].cmd) fact[i].q = lines[i].cmd; else fact[i].pu = r2(fact[i].pu * 1.12); err = true; }
+          const totalFact = r2(fact.reduce((a, l) => a + l.q * l.pu, 0) + PORT), totalJuste = r2(lines.reduce((a, l) => a + l.liv * l.pu, 0) + PORT);
+          lines.forEach(l => f.stock[l.k] += l.liv);
+          c.stockCash = totalFact; c.cost.port = PORT;
+          f.docs = { week: w, num: 'F' + w + '-' + Math.floor(r() * 900 + 100), lines, fact, totalFact, totalJuste, err, closed: false };
+          if (lines.some(l => l.liv < l.cmd)) c.msgs.push({ t: 'rh', m: 'Livraison incomplète : le fournisseur n\'a pas livré toute ta commande. Vérifie le bon de livraison.' });
+        }
+        f.order = Object.keys(d.order).length ? { ...d.order } : null;
+      }
       // SMIC
       const minWage = r2(pack.salaire * g.mods.smic);
       for (const s of f.staff) if (s.wage < minWage) { s.wage = minWage; }
@@ -181,7 +218,7 @@ const ENG = (() => {
     }
     // 2. demande par métier
     for (const pid of new Set(firms.map(f => f.pack))) {
-      const pack = PACKS[pid];
+      const pack = PK(g, pid);
       const group = firms.filter(f => f.pack === pid);
       const n = group.length + 2;
       const curve = g.scenario.courbe[Math.min(w - 1, g.scenario.courbe.length - 1)];
@@ -212,24 +249,37 @@ const ENG = (() => {
       const load = c.cap > 0 ? demMin / c.cap : 9;
       const frac = Math.min(1, 1 / Math.max(load, 1e-9));
       const served = {}, lost = {}, dem = {};
-      let ca = 0, achats = 0, totServed = 0, totLost = 0;
+      let ca = 0, achats = 0, totServed = 0, totLost = 0, rupture = 0, pertes = 0, stockage = 0;
+      const sOn = stockOn(g, f), stockInfo = {};
       for (const p of pack.prestations) {
         dem[p.k] = Math.round(c.dem[p.k]);
         served[p.k] = Math.floor(c.dem[p.k] * frac);
+        if (sOn) {
+          const before = served[p.k]; served[p.k] = Math.min(served[p.k], f.stock[p.k]); rupture += before - served[p.k];
+          f.stock[p.k] -= served[p.k];
+          const over = Math.max(0, f.stock[p.k] - Math.round(dem[p.k] * 1.5));
+          const lostK = Math.round(over * 0.1); f.stock[p.k] -= lostK; pertes += lostK * kitPrice(g, f, p);
+          stockage += f.stock[p.k] * kitPrice(g, f, p) * 0.02;
+          stockInfo[p.k] = { reste: f.stock[p.k], perdu: lostK, conso: served[p.k] };
+        }
         lost[p.k] = Math.max(0, dem[p.k] - served[p.k]);
         ca += served[p.k] * f.prices[p.k];
         achats += served[p.k] * p.mat * GAMME[f.gamme].cout * g.mods.cout;
         totServed += served[p.k]; totLost += lost[p.k];
       }
       const lostRatio = totLost / Math.max(1, totServed + totLost);
+      if (rupture > 0) c.msgs.push({ t: 'alerte', m: `Rupture de stock : ${rupture} ${pack.clients} n'ont pas pu être servi·e·s faute de produits.` });
+      if (pertes > 0) c.msgs.push({ t: 'rh', m: `Stock trop important : des produits se sont abîmés ou ont périmé (${Math.round(pertes)} € perdus).` });
       let salaires = 0;
       for (const s of f.staff) salaires += s.wage * (35 + d.ot * 1.25);
       const cotis = salaires * CHARGES;
       const bank = f.cash < 0 ? -f.cash * 0.03 : 0;
-      const ch = { salaires: r2(salaires), cotis: r2(cotis), achats: r2(achats), fixes: pack.fixes, pub: c.cost.pub, primes: r2(c.cost.primes), formation: c.cost.formation, recrut: c.cost.recrut, indem: r2(c.cost.indem), enquetes: c.cost.enquetes, banque: r2(bank) };
+      const ch = { salaires: r2(salaires), cotis: r2(cotis), achats: r2(achats), fixes: pack.fixes, pub: c.cost.pub, primes: r2(c.cost.primes), formation: c.cost.formation, recrut: c.cost.recrut, indem: r2(c.cost.indem), enquetes: c.cost.enquetes, banque: r2(bank), port: c.cost.port, pertes: r2(pertes), stockage: r2(stockage), litige: c.cost.litige, perteFact: c.cost.perteFact, avoir: -c.cost.avoir };
       const charges = Object.values(ch).reduce((a, b) => a + b, 0);
       const res = ca - charges;
-      f.cash = r2(f.cash + res);
+      // trésorerie : les produits sont payés à la facture fournisseur, pas à la consommation
+      const cashFlow = sOn ? res + ch.achats + ch.pertes + ch.perteFact - c.stockCash + c.cost.port : res;
+      f.cash = r2(f.cash + cashFlow);
       f.cum.ca += ca; f.cum.res += res;
       // qualité, satisfaction, réputation
       const pres = c.present.length ? c.present : f.staff;
@@ -308,7 +358,7 @@ const ENG = (() => {
       if (d.annonce) f.candidates = mkCandidates(g, f, r);
       const result = {
         week: w, dem, served, lost, ca: r2(ca), ch, charges: r2(charges), res: r2(res), cash: f.cash,
-        load: r2(load), cap: Math.round(c.cap), lostRatio: r2(lostRatio), avis, signals, msgs: c.msgs, info,
+        load: r2(load), cap: Math.round(c.cap), rupture, stock: sOn ? stockInfo : null, paidSupplier: r2(c.stockCash), cashFlow: r2(cashFlow), lostRatio: r2(lostRatio), avis, signals, msgs: c.msgs, info,
         note: r2(Math.round((repBefore / 20) * 2) / 2), staffN: f.staff.length,
         _true: { mot: r2(avgMot), rep: f.rep, sat: r2(sat), fat: r2(avgFat), quality: r2(quality), pr: r2(pr) }
       };
@@ -329,7 +379,7 @@ const ENG = (() => {
   const humeur = m => m >= 70 ? 'Motivé·e' : m >= 50 ? 'Correct·e' : m >= 32 ? 'Démotivé·e' : 'Prêt·e à partir';
 
   function mkCandidates(g, f, r) {
-    const pack = PACKS[f.pack]; const out = [];
+    const pack = PK(g, f.pack); const out = [];
     const taken = new Set(f.staff.map(s => s.nom));
     const comments = [
       ['Très souriant·e, a posé beaucoup de questions sur l\'équipe.', 0.06, 8], ['Réponses courtes, semble pressé·e d\'en finir.', -0.04, -8],
@@ -364,13 +414,15 @@ const ENG = (() => {
       if (last.load > 1.03 && mot >= 50) sc.push({ id: 'capacite', s: (last.load - 1) * 200 + 5 });
       if (f.ot >= 4 && fat > 35) sc.push({ id: 'surcharge', s: 20 + fat / 2 });
       const cr = coutRevient(g, f);
-      const pack = PACKS[f.pack];
+      const pack = PK(g, f.pack);
       const under = pack.prestations.filter(p => f.prices[p.k] < cr[p.k].total);
       if (under.length) sc.push({ id: 'prixBas', s: 35 + 15 * under.length });
       if (last._true.pr > 1.12 && last.load < 0.9) sc.push({ id: 'prixHaut', s: (last._true.pr - 1) * 220 });
       if (last.load < 0.68) sc.push({ id: 'sousEffectif', s: (0.72 - last.load) * 200 });
       if (f.rep < 42) sc.push({ id: 'qualite', s: (45 - f.rep) * 2 + (f.gamme === 'eco' ? 15 : 0) });
     }
+    if (last && last.rupture > 3) sc.push({ id: 'stock', s: 25 + last.rupture * 2 });
+    if (last && last.ch && last.ch.pertes > 60) sc.push({ id: 'surstock', s: 20 + last.ch.pertes / 10 });
     if (f.cash < 0) sc.push({ id: 'tresorerie', s: 30 + Math.min(40, -f.cash / 100) });
     sc.sort((a, b) => b.s - a.s);
     return sc.length ? sc : [{ id: 'ok', s: 0 }];
@@ -424,14 +476,14 @@ const ENG = (() => {
 
   // Vue élève (sans variables cachées)
   function studentView(g, f) {
-    const pack = PACKS[f.pack];
+    const pack = PK(g, f.pack);
     const strip = res => { if (!res) return null; const { _true, ...rest } = res; return rest; };
     return {
       token: f.token, student: f.student, nom: f.nom, pack: f.pack, cash: f.cash, prices: f.prices, gamme: f.gamme, horaires: f.horaires, ot: f.ot,
       staff: f.staff.map(s => ({ id: s.id, nom: s.nom, wage: s.wage, wsr: s.wsr, since: s.since, newbie: s.newbie > 0 })),
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
-      cr: g.options.aideCout || pack.simple ? coutRevient(g, f) : { coutMin: coutRevient(g, f).coutMin }, avatar: f.avatar, mood: mood(f), mods: { cout: g.mods.cout, smic: g.mods.smic },
+      cr: g.options.aideCout || pack.simple ? coutRevient(g, f) : { coutMin: coutRevient(g, f).coutMin }, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
       hints: f.hints, qcmDone: f.qcm.map(q => q.week), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
       dec: f.dec
     };
@@ -457,6 +509,6 @@ const ENG = (() => {
   }
   const qcmOpen = g => g.options.qcm && g.phase === 'decide' && (g.week === 4 || g.week === 7 || (g.weeks < 8 && g.week === 3));
 
-  return { mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

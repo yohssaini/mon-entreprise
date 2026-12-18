@@ -75,7 +75,7 @@ const Student = {
         if ($('#jgo') && s !== 'ok' && s !== 'lent') $('#jgo').disabled = false;
       }
     });
-    this.net.onReady = () => this.net.send({ t: 'hello', token: this.token || token, name, firm, pack: pack || this.packChoice || null });
+    this.net.onReady = () => this.net.send({ t: 'hello', token: this.token || token, name, firm, pack: pack || this.packChoice || null, avatar: this.avChoice || null });
   },
   onMsg(m) {
     if (!m || typeof m !== 'object') return;
@@ -98,23 +98,34 @@ const Student = {
   },
   choosePack(packs) {
     const box = $('#jpack'); if (!box) return;
-    box.innerHTML = '<label>Ton métier</label>' + packs.map((p, i) => `<label class="packopt"><input type="radio" name="pk" value="${p}" ${i === 0 ? 'checked' : ''}> ${esc(PACKS[p].nom)}</label>`).join('');
-    $('#jgo').disabled = false; $('#jgo').textContent = 'Créer mon entreprise';
-    $('#jmsg').textContent = 'Choisis ton métier puis valide.';
     const f = $('#jf'); const nf = f.cloneNode(true); f.replaceWith(nf);
-    nf.addEventListener('submit', e => { e.preventDefault(); this.packChoice = nf.querySelector('input[name=pk]:checked').value; this.net.send({ t: 'hello', token: null, name: this.name, firm: this.firm, pack: this.packChoice }); });
+    const draw = () => {
+      const pk = nf.querySelector('input[name=pk]:checked').value;
+      const av = this.avChoice && PERSOS.LIST[pk].some(x => x.id === this.avChoice) ? this.avChoice : null;
+      nf.querySelector('#javs').innerHTML = PERSOS.LIST[pk].map(x => `<button type="button" class="pk ${av === x.id ? 'on' : ''}" data-jav="${x.id}">${PERSOS.draw(x.id, av === x.id ? 'joie' : 'neutre', 70)}<b class="small">${esc(x.nom)}</b><span class="tiny">${esc(x.ton)}</span></button>`).join('');
+      nf.querySelectorAll('[data-jav]').forEach(b => b.onclick = () => { this.avChoice = b.dataset.jav; draw(); });
+    };
+    nf.querySelector('#jpack').innerHTML = '<label>Ton métier</label>' + packs.map((p, i) => `<label class="packopt"><input type="radio" name="pk" value="${p}" ${i === 0 ? 'checked' : ''}> ${esc(PACKS[p].nom)}</label>`).join('') + '<label style="margin-top:8px">Ton personnage (il apparaîtra en grand sur ta page et au classement)</label><div id="javs" class="pick small-pick"></div>';
+    nf.querySelectorAll('input[name=pk]').forEach(r => r.onchange = draw); draw();
+    const go = nf.querySelector('#jgo'); go.disabled = false; go.textContent = 'Créer mon entreprise';
+    nf.querySelector('#jmsg').textContent = 'Choisis ton métier et ton personnage, puis valide.';
+    nf.addEventListener('submit', e => {
+      e.preventDefault(); this.packChoice = nf.querySelector('input[name=pk]:checked').value;
+      if (!this.avChoice || !PERSOS.LIST[this.packChoice].some(x => x.id === this.avChoice)) { nf.querySelector('#jmsg').textContent = 'Choisis d\'abord ton personnage.'; return; }
+      this.net.send({ t: 'hello', token: null, name: this.name, firm: this.firm, pack: this.packChoice, avatar: this.avChoice });
+    });
   },
   defaultDec() {
     const me = this.me;
-    return { prices: { ...me.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: me.ot || 0, training: null, pub: 0, gamme: me.gamme, horaires: me.horaires, survey: false, interviews: false, study: false, psy: false, diag: '' };
+    return { prices: { ...me.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: me.ot || 0, training: null, pub: 0, gamme: me.gamme, horaires: me.horaires, survey: false, interviews: false, study: false, psy: false, order: {}, contest: false, diag: '' };
   },
-  pack() { return PACKS[this.me.pack]; },
+  pack() { const b = PACKS[this.me.pack], k = this.me.pk; if (!k) return b; return { ...b, salaire: k.salaire, tresor: k.tresor, prestations: b.prestations.map(p => ({ ...p, ref: k.refs[p.k] ?? p.ref })) }; },
   renderShell() {
     ROOT.innerHTML = `<div class="app">
       <div class="top"><div id="tav" class="tav"></div><div><div class="name" id="tname"></div><div class="tiny" id="tsub" style="opacity:.75"></div></div>
         <div class="kv"><b id="tweek"></b><span>semaine</span></div><div class="kv"><b id="tcash"></b><span>trésorerie</span></div><div class="kv"><b id="trank"></b><span>classement</span></div>
         <div class="sp"></div><span id="netst" class="tiny"></span><div class="chrono" id="tchrono">–</div></div>
-      <nav class="nav" id="nav"></nav>
+      <aside class="side"><nav class="nav" id="nav"></nav><div class="bigav" id="bigav"></div></aside>
       <main class="main" id="main"></main>
       <div class="bar" id="bar"></div></div>`;
     clearInterval(this.tick); this.tick = setInterval(() => this.updChrono(), 500);
@@ -127,12 +138,13 @@ const Student = {
   },
   tabs() {
     const simple = this.pack().simple;
-    const t = [['dossier', 'Dossier'], ['board', 'Tableau de bord'], ['prix', 'Prix'], ['equipe', 'Équipe'], ...(simple ? [] : [['com', 'Commercial']]), ['etudes', 'Études'], ['indice', 'Indices'], ['journal', 'Journal']];
+    const t = [['dossier', 'Dossier'], ['board', 'Tableau de bord'], ['prix', 'Prix'], ['equipe', 'Équipe'], ...(simple ? [] : [['com', 'Commercial']]), ['stocks', this.me.stockOn ? 'Achats & stocks' : 'Factures'], ['etudes', 'Études'], ['indice', 'Indices'], ['journal', 'Journal']];
     return t;
   },
   renderTop() {
     const me = this.me, pub = this.pub, pack = this.pack();
     $('#tav').innerHTML = me.avatar ? PERSOS.draw(me.avatar, me.mood, 40) : '';
+    this.renderBigAv();
     $('#tname').textContent = me.nom; $('#tsub').textContent = pack.nom + ' · ' + me.student;
     $('#tweek').textContent = pub.phase === 'end' ? 'Fin' : pub.phase === 'lobby' ? '–' : `${pub.week}/${pub.weeks}`;
     $('#tcash').textContent = eur(me.cash); $('#tcash').className = me.cash < 0 ? 'neg' : '';
@@ -141,15 +153,16 @@ const Student = {
   render() {
     const me = this.me, pub = this.pub, pack = this.pack();
     $('#tav').innerHTML = me.avatar ? PERSOS.draw(me.avatar, me.mood, 40) : '';
+    this.renderBigAv();
     $('#tname').textContent = me.nom; $('#tsub').textContent = pack.nom + ' · ' + me.student;
     $('#tweek').textContent = pub.phase === 'end' ? 'Fin' : pub.phase === 'lobby' ? '–' : `${pub.week}/${pub.weeks}`;
     $('#tcash').textContent = eur(me.cash); $('#tcash').className = me.cash < 0 ? 'neg' : '';
     $('#trank').textContent = me.rank ? `${me.rank}e / ${me.n}` : '–';
     const qOpen = pub.options.qcm && pub.phase === 'decide' && this.qcmAvailable();
-    $('#nav').innerHTML = this.tabs().map(([k, l]) => `<button data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}${k === 'indice' && qOpen ? '<span class="dot"></span>' : ''}${k === 'equipe' && me.candidates.length ? '<span class="dot"></span>' : ''}</button>`).join('');
+    $('#nav').innerHTML = this.tabs().map(([k, l]) => `<button data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}${k === 'indice' && qOpen ? '<span class="dot"></span>' : ''}${k === 'equipe' && me.candidates.length ? '<span class="dot"></span>' : ''}${k === 'stocks' && me.docs && !me.docs.closed ? '<span class="dot"></span>' : ''}</button>`).join('');
     $('#nav').onclick = e => { const b = e.target.closest('button'); if (b) { this.tab = b.dataset.tab; this.render(); } };
     const main = $('#main');
-    if (pub.phase === 'lobby') { main.innerHTML = `<div class="wait"><h2>Bienvenue, ${esc(me.student)} !</h2><p>Ton entreprise <b>${esc(me.nom)}</b> (${esc(pack.nom)}) est prête. Choisis ton personnage : il réagira à tes résultats et il apparaîtra au classement.</p>${this.picker()}<p class="mut">La partie va commencer quand l'enseignant la lancera. Regarde l'écran.</p></div>`; $('#bar').innerHTML = ''; this.bindPicker(); return; }
+    if (pub.phase === 'lobby') { main.innerHTML = `<div class="wait"><h2>Bienvenue, ${esc(me.student)} !</h2><p>Ton entreprise <b>${esc(me.nom)}</b> (${esc(pack.nom)}) est prête. ${me.avatar ? 'Ton personnage est prêt. Tu peux encore en changer :' : 'Choisis ton personnage : il réagira à tes résultats et apparaîtra au classement.'}</p>${this.picker()}<p class="mut">La partie va commencer quand l'enseignant la lancera. Regarde l'écran.</p></div>`; $('#bar').innerHTML = ''; this.bindPicker(); return; }
     if (pub.phase === 'brief' && !this.briefSeen) { this.briefSeen = true; this.tab = 'dossier'; return this.render(); }
     if (pub.phase === 'end') { this.renderEnd(); return; }
     const keep = main.scrollTop;
@@ -157,6 +170,13 @@ const Student = {
     main.scrollTop = keep;
     this.bind();
     this.renderBar();
+  },
+  renderBigAv() {
+    const me = this.me, el = $('#bigav'); if (!el || !me.avatar) return;
+    const key = me.avatar + me.mood + me.results.length; if (el.dataset.k === key) return; el.dataset.k = key;
+    const p = PERSOS.find(me.avatar), L = this.last();
+    const txt = L ? PERSOS.bulle(me.mood, L.week + (me.rank || 0)) : 'Prêt·e à travailler !';
+    el.innerHTML = `<div class="bub on big">${esc(txt)}</div>${PERSOS.draw(me.avatar, me.mood, 150)}<b>${esc(p.nom)}</b><span class="tiny mut">${L ? 'Humeur de la semaine ' + L.week : 'Avant la semaine 1'}</span>`;
   },
   picker() {
     const me = this.me;
@@ -195,6 +215,7 @@ const Student = {
         const [k, sub] = el.dataset.k.split('.');
         let v = el.type === 'checkbox' ? el.checked : el.value;
         if (k === 'prices') { d.prices[sub] = parseFloat(String(v).replace(',', '.')) || 0; }
+        else if (k === 'order') { const q = Math.max(0, Math.floor(+v || 0)); if (q) d.order[sub] = q; else delete d.order[sub]; const t = $('#ordtot'); if (t) t.innerHTML = this.orderTotal(); }
         else if (k === 'raises' || k === 'primes') { if (+v) d[k][sub] = +v; else delete d[k][sub]; }
         else if (k === 'fire') { d.fire = d.fire.filter(x => x !== sub); if (v) d.fire.push(sub); }
         else if (k === 'training') { d.training = v ? sub : null; main.querySelectorAll('[data-k^="training."]').forEach(o => { if (o !== el) o.checked = false; }); }
@@ -244,7 +265,7 @@ const Student = {
   },
   cr(L) {
     const pack = this.pack();
-    const lines = [['Salaires bruts', L.ch.salaires], ['Charges sociales patronales (30 %)', L.ch.cotis], ['Achats (produits, matériaux)', L.ch.achats], [`Charges fixes (${pack.fixesDetail})`, L.ch.fixes], ['Publicité', L.ch.pub], ['Primes (charges comprises)', L.ch.primes], ['Formation', L.ch.formation], ['Recrutement', L.ch.recrut], ['Indemnités de départ', L.ch.indem], ['Études et enquêtes', L.ch.enquetes], ['Frais bancaires (découvert)', L.ch.banque]].filter(l => l[1]);
+    const lines = [['Salaires bruts', L.ch.salaires], ['Charges sociales patronales (30 %)', L.ch.cotis], [this.me.stockOn ? 'Produits consommés (sortis du stock)' : 'Achats (produits, matériaux)', L.ch.achats], ['Frais de port fournisseur', L.ch.port], ['Produits perdus (surstock)', L.ch.pertes], ['Frais de stockage (2 % du stock)', L.ch.stockage], ['Facture fournisseur erronée non contestée', L.ch.perteFact], ['Frais de contestation injustifiée', L.ch.litige], ['Avoir fournisseur (remboursement)', L.ch.avoir], [`Charges fixes (${pack.fixesDetail})`, L.ch.fixes], ['Publicité', L.ch.pub], ['Primes (charges comprises)', L.ch.primes], ['Formation', L.ch.formation], ['Recrutement', L.ch.recrut], ['Indemnités de départ', L.ch.indem], ['Études et enquêtes', L.ch.enquetes], ['Frais bancaires (découvert)', L.ch.banque]].filter(l => l[1]);
     const prest = pack.prestations.map(p => `<tr><td>${esc(p.nom)}</td><td class="n">${L.served[p.k]} × ${eur(this.me.results.length ? (this.me.prices[p.k]) : p.ref, 2)}</td><td class="n">${eur(L.served[p.k] * this.me.prices[p.k])}</td></tr>`).join('');
     return `<div class="scroll"><table><tr><th>Produits</th><th class="n">Détail</th><th class="n">Montant</th></tr>${prest}
       <tr><td><b>Chiffre d'affaires HT</b></td><td></td><td class="n"><b>${eur(L.ca)}</b></td></tr>
@@ -274,6 +295,7 @@ const Student = {
       <div class="card"><h3>2. Main-d'œuvre</h3><table><tr><td>Salaire brut horaire</td><td class="n">${eur(sal, 2)}</td></tr><tr><td>Charges patronales</td><td class="n">30 % du brut</td></tr><tr><td>Coût d'une heure de travail pour l'entreprise</td><td class="n">?</td></tr><tr><td>Coût d'une minute de travail</td><td class="n">?</td></tr></table>
         <p class="small mut">Astuce : coût d'une heure ÷ 60 = coût d'une minute. Puis : coût d'une minute × durée de la prestation.</p></div></div>
       <div class="card" style="margin-top:14px"><h3>3. Produits utilisés (gamme standard)</h3>${pack.prestations.map(p => `<p style="margin-bottom:4px"><b>${esc(p.nom)}</b> · durée : ${p.min} min${p.note ? ' (' + esc(p.note) + ')' : ''}</p><table>${D.produits[p.k].map(x => `<tr><td>${esc(x[0])}</td><td class="small mut">${esc(x[1])}</td><td class="small">${esc(x[2])}</td><td class="n">${eur(x[3], 2)}</td></tr>`).join('')}</table>`).join('')}</div>
+      ${me.stockOn ? `<div class="card" style="margin-top:14px"><h3>Stock de produits</h3><p class="small">Chaque prestation consomme un <b>kit de produits</b> (le contenu du tableau ci-dessus). Tu démarres avec environ deux semaines de stock. Les commandes passées une semaine sont livrées la semaine suivante, avec un bon de livraison et une facture à vérifier (onglet « Achats & stocks »).</p></div>` : ''}
       <div class="card" style="margin-top:14px;border:2px solid var(--pri)"><h3>4. Fiche de calcul du prix de vente</h3><p class="small">${esc(D.coef)}</p>
         <div class="scroll"><table class="fiche"><tr><th>Prestation</th><th class="n">Produits</th><th class="n">+ Main-d'œuvre</th><th class="n">+ Charges fixes</th><th class="n">= Coût de revient</th><th class="n">× Coefficient</th><th class="n">= Prix HT</th><th></th></tr>
         ${pack.prestations.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td class="n">${cell(p.k, 'mat')}</td><td class="n">${cell(p.k, 'mo')}</td><td class="n">${cell(p.k, 'fx')}</td><td class="n">${cell(p.k, 'cr')}</td><td class="n">${cell(p.k, 'co')}</td><td class="n">${cell(p.k, 'pv')}</td><td><button class="sec small" data-use="${p.k}">Utiliser ce prix</button></td></tr><tr><td colspan="8" class="tiny" id="chk-${p.k}"></td></tr>`).join('')}</table></div>
@@ -330,6 +352,40 @@ const Student = {
       <div class="card opt"><h3>Publicité cette semaine</h3><p class="small mut">Affiches, réseaux sociaux, flyers…</p>${ch('pub', [[0, 'Aucune'], [100, '100 €'], [250, '250 €'], [500, '500 €']])}</div>
       <div class="card opt"><h3>Gamme de produits</h3><p class="small mut">Économique : produits 30 % moins chers. Premium : produits 45 % plus chers.</p>${ch('gamme', [['eco', 'Économique'], ['std', 'Standard'], ['prem', 'Premium']])}</div>
       <div class="card opt"><h3>Horaires d'ouverture</h3>${ch('horaires', [['normal', 'Horaires normaux'], ['elargi', 'Horaires élargis (soirée et samedi)']])}</div>`;
+  },
+  orderTotal() {
+    const me = this.me, d = this.dec, pack = this.pack(); let t = 0, n = 0;
+    for (const p of pack.prestations) { const q = d.order?.[p.k] || 0; if (q) { n++; t += q * me.kit[p.k] * (q >= 50 ? 0.95 : 1); } }
+    return n ? `Total estimé de la commande : <b>${eur(t + me.port, 2)}</b> HT (dont ${eur(me.port)} de port), payé à la livraison.` : 'Aucune commande pour l\'instant.';
+  },
+  tab_stocks() {
+    const me = this.me, d = this.dec, pack = this.pack(), L = this.last();
+    const facture = this.factureClient();
+    if (!me.stockOn) return `<h2>Factures</h2>${facture}`;
+    const D = me.docs;
+    const docs = D ? `<div class="card" style="margin-top:16px"><h3>Livraison reçue en semaine ${D.week} : vérifie les documents</h3>
+      <div class="docs"><div class="doc"><h4>Bon de commande</h4><table><tr><th>Article</th><th class="n">Qté</th><th class="n">P.U. HT</th></tr>${D.lines.map(l => `<tr><td>Kits ${esc(l.nom.toLowerCase())}</td><td class="n">${l.cmd}</td><td class="n">${eur(l.pu, 2)}</td></tr>`).join('')}</table></div>
+      <div class="doc"><h4>Bon de livraison</h4><table><tr><th>Article</th><th class="n">Qté livrée</th></tr>${D.lines.map(l => `<tr><td>Kits ${esc(l.nom.toLowerCase())}</td><td class="n">${l.liv}</td></tr>`).join('')}</table><p class="tiny mut">Signé à réception.</p></div>
+      <div class="doc"><h4>Facture fournisseur n° ${esc(D.num)}</h4><table><tr><th>Article</th><th class="n">Qté</th><th class="n">P.U. HT</th><th class="n">Total HT</th></tr>${D.fact.map(l => `<tr><td>Kits ${esc(l.nom.toLowerCase())}</td><td class="n">${l.q}</td><td class="n">${eur(l.pu, 2)}</td><td class="n">${eur(l.q * l.pu, 2)}</td></tr>`).join('')}<tr><td>Frais de port</td><td></td><td></td><td class="n">${eur(me.port, 2)}</td></tr><tr><td><b>Total HT payé</b></td><td></td><td></td><td class="n"><b>${eur(D.totalFact, 2)}</b></td></tr></table></div></div>
+      ${D.closed ? '' : `<label class="row" style="margin-top:12px"><input type="checkbox" data-k="contest" ${d.contest ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> <b>Contester cette facture</b> (si elle ne correspond pas à ce qui a été livré ou commandé). Une contestation injustifiée coûte 30 €. Sans contestation cette semaine, la facture est définitivement acceptée.</label>`}</div>` : '';
+    return `<h2>Achats et stocks</h2><p class="mut">Chaque prestation consomme un kit de produits. Une commande passée cette semaine est livrée au début de la semaine suivante. Sans stock, pas de prestation ; trop de stock, des produits se perdent et ta trésorerie est bloquée.</p>
+      <div class="card"><div class="scroll"><table><tr><th>Kit de produits</th><th class="n">Stock actuel</th><th class="n">Consommé sem. dernière</th><th class="n">Prix du kit HT</th><th class="n">À commander (bon de commande)</th></tr>
+      ${pack.prestations.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td class="n ${me.stock[p.k] < (L ? L.served[p.k] : p.base) ? 'neg' : ''}">${me.stock[p.k]}</td><td class="n">${L ? L.stock?.[p.k]?.conso ?? L.served[p.k] : '–'}</td><td class="n">${eur(me.kit[p.k], 2)}</td><td class="n"><input type="number" min="0" step="1" data-k="order.${p.k}" value="${d.order?.[p.k] || ''}" style="width:100px" placeholder="0"></td></tr>`).join('')}</table></div>
+      <p class="small" id="ordtot">${this.orderTotal()}</p><p class="tiny mut">Remise de 5 % sur une ligne de 50 kits ou plus. Frais de port : ${eur(me.port)} par commande. Attention : le stock actuel doit couvrir cette semaine, ta commande n'arrivera que la semaine prochaine.</p></div>
+      ${docs}<h3 style="margin-top:18px">Facture client</h3>${facture}`;
+  },
+  factureClient() {
+    const me = this.me, pack = this.pack(), L = this.last();
+    if (!L) return '<p class="mut">Les factures apparaîtront après la première semaine.</p>';
+    const tva = { coiffure: 20, esthetique: 20, prothese: 0, assp: 5.5, aepa: 5.5 }[me.pack];
+    const p = pack.prestations.slice().sort((a, b) => L.served[b.k] - L.served[a.k])[0];
+    const q = me.pack === 'prothese' ? Math.max(1, Math.round(L.served[p.k] / 5)) : me.pack === 'assp' ? 12 : me.pack === 'aepa' ? 20 : 1;
+    const pu = me.prices[p.k], ht = q * pu, mt = ht * tva / 100;
+    const client = { coiffure: 'Mme Dupont', esthetique: 'Mme Lambert', prothese: 'Cabinet dentaire du Parc', assp: 'M. Bernard (mois en cours)', aepa: 'Famille Martin (mois en cours)' }[me.pack];
+    return `<div class="doc" style="max-width:560px"><div class="row" style="justify-content:space-between"><b>${esc(me.nom)}</b><span class="small">Facture n° ${L.week}-${String(17 + L.week * 3).padStart(3, '0')}</span></div>
+      <p class="small">Client : ${esc(client)}</p><table><tr><th>Désignation</th><th class="n">Qté</th><th class="n">P.U. HT</th><th class="n">Total HT</th></tr><tr><td>${esc(p.nom)}</td><td class="n">${q}</td><td class="n">${eur(pu, 2)}</td><td class="n">${eur(ht, 2)}</td></tr>
+      <tr><td colspan="3">Total HT</td><td class="n">${eur(ht, 2)}</td></tr><tr><td colspan="3">${tva ? 'TVA ' + String(tva).replace('.', ',') + ' %' : 'TVA non applicable (prothèses dentaires exonérées)'}</td><td class="n">${eur(mt, 2)}</td></tr><tr><td colspan="3"><b>Total TTC</b></td><td class="n"><b>${eur(ht + mt, 2)}</b></td></tr></table>
+      <p class="tiny mut">La TVA est collectée pour l'État : elle ne fait pas partie de ton chiffre d'affaires (tes résultats sont toujours HT).${me.pack === 'aepa' ? ' Taux simplifié pour le jeu.' : ''}</p></div>`;
   },
   tab_etudes() {
     const me = this.me, d = this.dec, pack = this.pack();
@@ -426,17 +482,29 @@ const Prof = {
         <label>Nombre de semaines<select id="nw"><option value="6">6 semaines (≈ 35 min)</option><option value="8" selected>8 semaines (≈ 50 min)</option><option value="10">10 semaines (≈ 1 h)</option></select></label>
         <label>Briefing de départ (lecture du dossier)<select id="nb"><option value="0">Pas de briefing</option><option value="180">3 min</option><option value="300" selected>5 min</option><option value="420">7 min</option></select></label>
         <label>Temps de décision par semaine<select id="nd"><option value="180">3 min</option><option value="240" selected>4 min</option><option value="300">5 min</option><option value="420">7 min</option></select></label>
+        <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Gestion des stocks, bons de commande et de livraison (coiffure, esthétique, prothèse)</label>
         <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (semaines 4 et 7)</label>
         <label class="row" style="font-weight:500"><input type="checkbox" id="nc" style="min-height:auto;width:20px;height:20px"> Afficher le coût de revient détaillé pour tous (toujours affiché en version simplifiée)</label>
+        <details id="cust"><summary><b>Personnaliser les chiffres</b> (sinon : version standard)</summary><div id="custbox" class="grid" style="margin-top:10px"></div></details>
         <button>Créer la partie</button></form></div>
       <div class="card" style="margin-top:16px"><h3>Comment ça marche</h3><ol class="small"><li>Créez la partie : un code de 4 lettres s'affiche.</li><li>Ouvrez l'écran de projection (bouton dans le tableau de bord) et projetez-le.</li><li>Les élèves ouvrent le lien du jeu sur leur PC et tapent le code.</li><li>Lancez la partie. Chaque semaine, lancez la simulation quand le chrono est fini ou que tout le monde a validé.</li></ol>
       <p class="small mut">Gardez cet onglet ouvert pendant toute la séance : c'est lui qui fait tourner la partie. Si vous le fermez par erreur, rouvrez la page et cliquez sur « Reprendre ».</p></div></div>`;
+    const custBox = () => {
+      const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
+      const old = {}; document.querySelectorAll('#custbox input').forEach(i => old[i.id] = i.value);
+      $('#custbox').innerHTML = packs.map(id => { const p = PACKS[id]; const v = (k, d) => esc(old[k] ?? d);
+        return `<div class="card"><h3>${esc(p.nom)}</h3><div class="row"><label>Trésorerie de départ (€)<input id="c-${id}-tresor" type="number" min="0" step="any" value="${v('c-' + id + '-tresor', p.tresor)}"></label>
+        <label>Salaire mensuel brut d'un salarié (€)<input id="c-${id}-mensuel" type="number" min="1000" step="any" value="${v('c-' + id + '-mensuel', Math.round(p.salaire * 151.67))}"></label></div>
+        <div class="row">${p.prestations.map(x => `<label>Prix idéal : ${esc(x.nom)} (€ HT)<input id="c-${id}-ref-${x.k}" type="number" min="1" step="any" value="${v('c-' + id + '-ref-' + x.k, x.ref)}"></label>`).join('')}</div>
+        <p class="tiny mut">Le prix idéal est celui du marché. Les élèves démarrent 15 % en dessous.</p></div>`; }).join('');
+    };
+    document.querySelectorAll('input[name=pk]').forEach(i => i.addEventListener('change', custBox)); custBox();
     $('#nf').addEventListener('submit', e => {
       e.preventDefault();
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       if (!packs.length) return;
       const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)];
-      this.g = ENG.newGame({ code, packs, weeks: +$('#nw').value, duree: +$('#nd').value, brief: +$('#nb').value, qcm: $('#nq').checked, aideCout: $('#nc').checked });
+      this.g = ENG.newGame({ code, packs, weeks: +$('#nw').value, duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked, aideCout: $('#nc').checked });
       this.save(); this.open();
     });
     $('#resume') && ($('#resume').onclick = () => { this.g = saved; this.open(); });
@@ -469,10 +537,10 @@ const Prof = {
       if (!f) {
         if (!m.name || !m.firm) return this.net.send(id, { t: 'err', m: 'Prénom et nom d\'entreprise obligatoires.' });
         if (g.phase === 'end') return this.net.send(id, { t: 'err', m: 'La partie est terminée.' });
-        if (!m.pack || !g.packs.includes(m.pack)) { if (g.packs.length === 1) m.pack = g.packs[0]; else return this.net.send(id, { t: 'choosePack', packs: g.packs }); }
+        if (!m.pack || !g.packs.includes(m.pack) || !m.avatar || !PERSOS.LIST[m.pack].some(p => p.id === m.avatar)) return this.net.send(id, { t: 'choosePack', packs: g.packs });
         if (Object.values(g.firms).some(x => x.nom.toLowerCase() === String(m.firm).trim().toLowerCase())) return this.net.send(id, { t: 'err', m: 'Ce nom d\'entreprise est déjà pris. Choisis-en un autre.' });
         const token = 't' + Math.random().toString(36).slice(2, 12);
-        f = ENG.addFirm(g, token, String(m.name).trim(), String(m.firm).trim(), m.pack);
+        f = ENG.addFirm(g, token, String(m.name).trim(), String(m.firm).trim(), m.pack); f.avatar = m.avatar;
         if (g.phase === 'decide' && g.week > 1) { /* arrivée en cours : rattrape la trésorerie de départ, pas d'historique */ }
       }
       for (const [cid, t] of Object.entries(this.conns)) if (t === f.token && cid !== id) delete this.conns[cid];
@@ -593,7 +661,8 @@ const Prof = {
     return `<div class="card" style="margin-top:16px"><h2>${esc(f.nom)} <span class="mut small">(${esc(f.student)}, ${esc(pack.nom)})</span></h2>
       <div class="two"><div><h3>Équipe (valeurs cachées)</h3><table><tr><th>Salarié</th><th class="n">€/h</th><th class="n">Motiv.</th><th class="n">Fatigue</th><th class="n">Compét.</th><th class="n">Sans augm.</th><th>Attente</th></tr>
       ${f.staff.map(s => `<tr><td>${esc(s.nom)}</td><td class="n">${s.wage.toFixed(2)}</td><td class="n ${s.mot < 45 ? 'neg' : ''}">${Math.round(s.mot)}</td><td class="n">${Math.round(s.fatigue)}</td><td class="n">${s.skill.toFixed(2)}</td><td class="n">${s.wsr} sem.</td><td class="small">${esc(SOUHAITS[s.wish])}</td></tr>`).join('')}</table>
-      <h3 style="margin-top:14px">Prix</h3><p class="small">${pack.prestations.map(p => `${esc(p.nom)} : <b>${eur(f.prices[p.k], 2)}</b> (référence ${eur(p.ref)})`).join('<br>')}</p>
+      <h3 style="margin-top:14px">Prix</h3><p class="small">${ENG.PK(g, f.pack).prestations.map(p => `${esc(p.nom)} : <b>${eur(f.prices[p.k], 2)}</b> (prix idéal ${eur(p.ref)})${ENG.stockOn(g, f) ? ` · stock : ${f.stock[p.k]} kits` : ''}`).join('<br>')}</p>
+      ${f.docs ? `<p class="small">Dernière facture fournisseur : ${f.docs.err ? '<b class="neg">contient une erreur</b>' : 'juste'}${f.docs.closed ? ' (' + ({ ok: 'contestée à raison', faux: 'contestée à tort', perdu: 'non contestée' }[f.docs.res] || 'acceptée') + ')' : ' (en attente)'}</p>` : ''}
       <h3>QCM et indices</h3><p class="small">${f.qcm.map(q => `S${q.week} : ${String(q.score).replace('.', ',')}/10 (indice niv. ${q.level})`).join('<br>') || 'Aucun'}</p>${f.hints.map(h => `<p class="small">💡 S${h.week} : ${esc(h.text)}</p>`).join('')}</div>
       <div><h3>Diagnostics de l'élève et vrai problème</h3><table><tr><th>Sem.</th><th>Élève</th><th>Simulation</th></tr>${f.diag.map(d => `<tr><td>${d.week}</td><td class="small">${esc(d.text || '—')}</td><td class="small">${esc(DIAG_LIB[d.vrai])}</td></tr>`).join('')}</table>
       <h3 style="margin-top:14px">Résultats</h3><table><tr><th>Sem.</th><th class="n">CA</th><th class="n">Résultat</th><th class="n">Planning</th><th class="n">Non servis</th></tr>${f.results.map(r => `<tr><td>${r.week}</td><td class="n">${eur(r.ca)}</td><td class="n">${eur(r.res)}</td><td class="n">${Math.round(r.load * 100)} %</td><td class="n">${pack.prestations.reduce((s, p) => s + r.lost[p.k], 0)}</td></tr>`).join('')}</table></div></div></div>`;

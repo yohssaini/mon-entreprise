@@ -126,6 +126,16 @@ const INDICES = {
     ['Tes clients ne sont pas satisfaits de ce qu\'ils reçoivent.', 'La qualité perçue de ton offre baisse.', 'Ton image en ligne te coûte des clients.'],
     ['Économiser sur la qualité ou sur la formation se paie plus tard en clients perdus.', 'Des produits bas de gamme ou une équipe peu formée abîment ta réputation.']
   ],
+  stock: [
+    ['Des clients repartent… et ce n\'est pas la faute de ton équipe.', 'Il te manque quelque chose pour travailler.', 'Regarde ce qu\'il y a dans tes réserves.'],
+    ['Tu tombes en rupture : sans produits, pas de prestation.', 'Ton stock ne suit pas ta demande.'],
+    ['Commande à l\'avance : ce que tu commandes cette semaine n\'arrive que la semaine prochaine.', 'Anticipe ta consommation et vérifie ce qui a vraiment été livré.']
+  ],
+  surstock: [
+    ['De l\'argent dort dans ta réserve.', 'Trop, ce n\'est pas forcément mieux.'],
+    ['Ton stock est trop gros : il coûte, se périme et bloque ta trésorerie.', 'Tu achètes plus que ce que tu consommes.'],
+    ['Commande environ ce que tu vas consommer en une semaine, pas plus.', 'Un stock trop important = pertes + frais de stockage + trésorerie bloquée.']
+  ],
   tresorerie: [
     ['Regarde ton compte en banque avant tout.', 'L\'argent qui sort plus vite qu\'il n\'entre…', 'Une entreprise peut être active et pourtant en danger.'],
     ['Ta trésorerie est dans le rouge : chaque semaine te coûte des frais bancaires.', 'Tes dépenses dépassent tes recettes.'],
@@ -146,6 +156,8 @@ const DIAG_LIB = {
   prixBas: 'Prix sous le coût de revient',
   sousEffectif: 'Équipe sous-occupée (trop de personnel ou pas assez de clients)',
   qualite: 'Qualité / réputation en baisse',
+  stock: 'Ruptures de stock (commandes insuffisantes)',
+  surstock: 'Surstock (produits perdus, trésorerie bloquée)',
   tresorerie: 'Trésorerie négative',
   ok: 'Pas de problème majeur'
 };
