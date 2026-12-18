@@ -1,0 +1,605 @@
+/* ===================== INTERFACE ===================== */
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const eur = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' €';
+const pct = v => (Math.round(v * 10) / 10).toLocaleString('fr-FR') + ' %';
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }, del(k) { try { localStorage.removeItem(k); } catch (e) { } } };
+const ROOT = $('#root');
+const COLORS = ['#e8590c', '#1c7ed6', '#d6336c', '#2b8a3e', '#7048e8', '#f59f00', '#0ca678', '#c2255c', '#3b5bdb', '#e67700', '#5c940d', '#ae3ec9'];
+const colorOf = s => COLORS[ENG.hash(s) % COLORS.length];
+const baseUrl = () => location.href.split('#')[0];
+const fmtTime = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+function route() {
+  const h = location.hash.replace('#', '');
+  if (h === 'prof') return Prof.start();
+  if (h === 'ecran') return Screen.start();
+  return Home.start();
+}
+
+/* =============== ACCUEIL / CONNEXION ÉLÈVE =============== */
+const Home = {
+  start() {
+    const saved = store.get('eco-student');
+    ROOT.innerHTML = `<div class="home">
+      <div class="hero">
+        ${heroSvg()}
+        <h1>Mon entreprise</h1>
+        <p>Une simulation de gestion : fixe tes prix, gère ton équipe, recrute au bon moment, et compare tes résultats à ceux de la classe.</p>
+        <p class="small">Enseignant ? <a href="#prof" style="color:#fff;font-weight:700">Créer ou reprendre une partie</a></p>
+      </div>
+      <div class="side">
+        <h2>Rejoindre la partie</h2>
+        <form class="form" id="jf">
+          <label>Code de la partie<input id="jcode" class="code-in" maxlength="4" autocomplete="off" required value="${esc(saved?.code || '')}"></label>
+          <label>Ton prénom<input id="jname" maxlength="30" required value="${esc(saved?.student || '')}"></label>
+          <label>Nom de ton entreprise<input id="jfirm" maxlength="40" required value="${esc(saved?.firm || '')}" placeholder="ex. Studio Lina"></label>
+          <div id="jpack" class="packs"></div>
+          <button id="jgo">Rejoindre</button>
+          <p id="jmsg" class="mut small"></p>
+        </form>
+      </div></div>`;
+    $('#jf').addEventListener('submit', e => { e.preventDefault(); Student.connect($('#jcode').value.trim().toUpperCase(), $('#jname').value.trim(), $('#jfirm').value.trim()); });
+    if (saved?.code && saved?.token) $('#jmsg').textContent = 'Tu étais connecté·e à la partie ' + saved.code + '. Clique sur Rejoindre pour revenir dans ton entreprise.';
+  }
+};
+function heroSvg() {
+  return `<svg viewBox="0 0 420 200" aria-hidden="true"><rect x="0" y="150" width="420" height="8" rx="4" fill="#ffffff55"/>
+  <rect x="30" y="40" width="150" height="110" rx="8" fill="#fff"/><rect x="30" y="40" width="150" height="26" rx="8" fill="#990f3d"/>
+  ${[0, 1, 2, 3, 4, 5].map(i => `<path d="M${30 + i * 25} 66 q12.5 14 25 0" fill="${i % 2 ? '#fff' : '#ffd8e1'}"/>`).join('')}
+  <rect x="48" y="84" width="46" height="66" rx="4" fill="#0a5c64"/><rect x="108" y="84" width="56" height="38" rx="4" fill="#c3fae8"/>
+  <text x="105" y="58" text-anchor="middle" font-size="14" font-weight="800" fill="#fff" font-family="sans-serif">MON ENTREPRISE</text>
+  <rect x="230" y="96" width="26" height="54" rx="4" fill="#ffd43b"/><rect x="266" y="72" width="26" height="78" rx="4" fill="#ffd43b"/><rect x="302" y="52" width="26" height="98" rx="4" fill="#ffd43b"/><rect x="338" y="30" width="26" height="120" rx="4" fill="#fff"/>
+  <path d="M226 92 L276 66 L312 48 L366 20" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M352 16 L370 18 L364 34" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+}
+
+/* =============== ÉLÈVE =============== */
+const Student = {
+  net: null, me: null, pub: null, tab: 'board', dec: null, qcm: null, lastWeekSeen: 0, status: '', sendT: null,
+  connect(code, name, firm, pack) {
+    if (!/^[A-Z]{4}$/.test(code)) { $('#jmsg').textContent = 'Le code fait 4 lettres.'; return; }
+    if (!name || !firm) return;
+    const saved = store.get('eco-student');
+    const same = saved && saved.code === code && saved.student?.toLowerCase() === name.toLowerCase() && saved.firm?.toLowerCase() === firm.toLowerCase();
+    const token = same ? saved.token : null;
+    this.code = code; this.name = name; this.firm = firm;
+    $('#jmsg').textContent = 'Connexion à la partie…'; $('#jgo').disabled = true;
+    if (this.net) this.net.close();
+    this.net = NET.join(code, {
+      onMsg: m => this.onMsg(m),
+      onStatus: s => {
+        this.status = s;
+        const t = { ok: '', lent: 'Connexion lente…', perdu: 'Connexion perdue, reconnexion…', introuvable: 'Partie introuvable : vérifie le code (l\'enseignant doit avoir ouvert la partie).', erreur: 'Problème réseau, nouvel essai…' }[s] || '';
+        const el = $('#jmsg') || $('#netst'); if (el) el.textContent = t;
+        if ($('#jgo') && s !== 'ok' && s !== 'lent') $('#jgo').disabled = false;
+      }
+    });
+    this.net.onReady = () => this.net.send({ t: 'hello', token: this.token || token, name, firm, pack: pack || this.packChoice || null });
+  },
+  onMsg(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'choosePack') { this.choosePack(m.packs); return; }
+    if (m.t === 'err') { const el = $('#jmsg'); if (el) { el.textContent = m.m; $('#jgo').disabled = false; } return; }
+    if (m.t === 'welcome') { this.token = m.token; store.set('eco-student', { code: this.code, token: m.token, student: this.name, firm: this.firm }); return; }
+    if (m.t === 'state') {
+      const first = !this.me;
+      const prevWeeks = this.me ? this.me.results.length : -1;
+      this.pub = m.pub; this.me = m.me;
+      if (first || prevWeeks !== this.me.results.length) { this.dec = this.me.dec ? JSON.parse(JSON.stringify(this.me.dec)) : this.defaultDec(); }
+      if (first) this.renderShell();
+      if (!first && prevWeeks !== -1 && prevWeeks < this.me.results.length) { this.tab = 'board'; this.showResultsSplash(); }
+      const key = JSON.stringify([m.pub.phase, m.pub.week, m.me.results.length, m.me.validated, m.pub.nextEvents, m.me.candidates.length, m.me.hints.length, m.me.qcmDone, m.me.staff.length]);
+      if (first || key !== this.key) { this.key = key; this.render(); } else this.renderTop();
+      return;
+    }
+    if (m.t === 'qcm') { this.qcm = { qs: m.qs, answers: m.qs.map(() => -1) }; this.renderQcm(); return; }
+    if (m.t === 'qcmResult') { this.qcmResult(m); return; }
+  },
+  choosePack(packs) {
+    const box = $('#jpack'); if (!box) return;
+    box.innerHTML = '<label>Ton métier</label>' + packs.map((p, i) => `<label class="packopt"><input type="radio" name="pk" value="${p}" ${i === 0 ? 'checked' : ''}> ${esc(PACKS[p].nom)}</label>`).join('');
+    $('#jgo').disabled = false; $('#jgo').textContent = 'Créer mon entreprise';
+    $('#jmsg').textContent = 'Choisis ton métier puis valide.';
+    const f = $('#jf'); const nf = f.cloneNode(true); f.replaceWith(nf);
+    nf.addEventListener('submit', e => { e.preventDefault(); this.packChoice = nf.querySelector('input[name=pk]:checked').value; this.net.send({ t: 'hello', token: null, name: this.name, firm: this.firm, pack: this.packChoice }); });
+  },
+  defaultDec() {
+    const me = this.me;
+    return { prices: { ...me.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: me.ot || 0, training: null, pub: 0, gamme: me.gamme, horaires: me.horaires, survey: false, interviews: false, study: false, diag: '' };
+  },
+  pack() { return PACKS[this.me.pack]; },
+  renderShell() {
+    ROOT.innerHTML = `<div class="app">
+      <div class="top"><div><div class="name" id="tname"></div><div class="tiny" id="tsub" style="opacity:.75"></div></div>
+        <div class="kv"><b id="tweek"></b><span>semaine</span></div><div class="kv"><b id="tcash"></b><span>trésorerie</span></div><div class="kv"><b id="trank"></b><span>classement</span></div>
+        <div class="sp"></div><span id="netst" class="tiny"></span><div class="chrono" id="tchrono">–</div></div>
+      <nav class="nav" id="nav"></nav>
+      <main class="main" id="main"></main>
+      <div class="bar" id="bar"></div></div>`;
+    clearInterval(this.tick); this.tick = setInterval(() => this.updChrono(), 500);
+  },
+  updChrono() {
+    const el = $('#tchrono'); if (!el || !this.pub) return;
+    if (this.pub.phase !== 'decide' || !this.pub.deadline) { el.textContent = this.pub.phase === 'lobby' ? 'En attente' : this.pub.phase === 'end' ? 'Terminé' : '–'; el.classList.remove('low'); return; }
+    const s = (this.pub.deadline - Date.now()) / 1000; el.textContent = fmtTime(s); el.classList.toggle('low', s < 30);
+  },
+  tabs() {
+    const simple = this.pack().simple;
+    const t = [['board', 'Tableau de bord'], ['prix', 'Prix'], ['equipe', 'Équipe'], ...(simple ? [] : [['com', 'Commercial']]), ['etudes', 'Études'], ['indice', 'Indices'], ['journal', 'Journal']];
+    return t;
+  },
+  renderTop() {
+    const me = this.me, pub = this.pub, pack = this.pack();
+    $('#tname').textContent = me.nom; $('#tsub').textContent = pack.nom + ' · ' + me.student;
+    $('#tweek').textContent = pub.phase === 'end' ? 'Fin' : pub.phase === 'lobby' ? '–' : `${pub.week}/${pub.weeks}`;
+    $('#tcash').textContent = eur(me.cash); $('#tcash').className = me.cash < 0 ? 'neg' : '';
+    $('#trank').textContent = me.rank ? `${me.rank}e / ${me.n}` : '–';
+  },
+  render() {
+    const me = this.me, pub = this.pub, pack = this.pack();
+    $('#tname').textContent = me.nom; $('#tsub').textContent = pack.nom + ' · ' + me.student;
+    $('#tweek').textContent = pub.phase === 'end' ? 'Fin' : pub.phase === 'lobby' ? '–' : `${pub.week}/${pub.weeks}`;
+    $('#tcash').textContent = eur(me.cash); $('#tcash').className = me.cash < 0 ? 'neg' : '';
+    $('#trank').textContent = me.rank ? `${me.rank}e / ${me.n}` : '–';
+    const qOpen = pub.options.qcm && pub.phase === 'decide' && this.qcmAvailable();
+    $('#nav').innerHTML = this.tabs().map(([k, l]) => `<button data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}${k === 'indice' && qOpen ? '<span class="dot"></span>' : ''}${k === 'equipe' && me.candidates.length ? '<span class="dot"></span>' : ''}</button>`).join('');
+    $('#nav').onclick = e => { const b = e.target.closest('button'); if (b) { this.tab = b.dataset.tab; this.render(); } };
+    const main = $('#main');
+    if (pub.phase === 'lobby') { main.innerHTML = `<div class="wait"><h2>Bienvenue, ${esc(me.student)} !</h2><p>Ton entreprise <b>${esc(me.nom)}</b> (${esc(pack.nom)}) est prête.</p><p class="mut">La partie va commencer quand l'enseignant la lancera. Regarde l'écran.</p></div>`; $('#bar').innerHTML = ''; return; }
+    if (pub.phase === 'end') { this.renderEnd(); return; }
+    const keep = main.scrollTop;
+    main.innerHTML = this['tab_' + this.tab]();
+    main.scrollTop = keep;
+    this.bind();
+    this.renderBar();
+  },
+  qcmAvailable() { return (this.pub.week === 4 || this.pub.week === 7 || (this.pub.weeks < 8 && this.pub.week === 3)) && !this.me.qcmDone.includes(this.pub.week); },
+  last() { return this.me.results[this.me.results.length - 1]; },
+  estCost() {
+    const d = this.dec, me = this.me; let c = 0;
+    for (const v of Object.values(d.primes)) c += v * (1 + ENG.CHARGES);
+    if (d.annonce) c += ENG.ANNONCE; if (d.training) c += ENG.FORMATION; c += d.pub || 0; if (d.survey) c += ENG.ENQUETE; if (d.study) c += ENG.ETUDE;
+    for (const id of d.fire) { const s = me.staff.find(x => x.id === id); if (s) c += s.wage * 70; }
+    return c;
+  },
+  renderBar() {
+    const me = this.me, d = this.dec;
+    const validated = me.validated;
+    $('#bar').innerHTML = `<div><div class="tiny mut">Dépenses exceptionnelles prévues</div><div class="cost">${eur(this.estCost())}</div></div>
+      <textarea id="diag" placeholder="Mon diagnostic : je pense que le problème principal de mon entreprise est… (obligatoire pour valider)" ${validated ? 'disabled' : ''}>${esc(d.diag)}</textarea>
+      ${validated ? `<span class="pill">Semaine validée ✓</span><button class="sec" id="unval">Modifier</button>` : `<button id="val">Valider ma semaine</button>`}`;
+    const ta = $('#diag'); ta.oninput = () => { d.diag = ta.value; this.push(); };
+    $('#val') && ($('#val').onclick = () => {
+      if (me.results.length >= 1 && d.diag.trim().length < 10) { ta.focus(); ta.style.borderColor = 'var(--bad)'; ta.placeholder = 'Écris ton diagnostic (au moins une phrase) avant de valider.'; return; }
+      this.push(true);
+    });
+    $('#unval') && ($('#unval').onclick = () => this.net.send({ t: 'dec', dec: this.dec, validate: false, unvalidate: true }));
+  },
+  push(validate) { clearTimeout(this.sendT); const send = () => this.net.send({ t: 'dec', dec: this.dec, validate: !!validate }); if (validate) send(); else this.sendT = setTimeout(send, 400); if (!validate) { const c = $('.bar .cost'); if (c) c.textContent = eur(this.estCost()); } },
+  bind() {
+    const d = this.dec, main = $('#main');
+    main.querySelectorAll('[data-k]').forEach(el => {
+      const ev = el.type === 'radio' || el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
+      el.addEventListener(ev, () => {
+        const [k, sub] = el.dataset.k.split('.');
+        let v = el.type === 'checkbox' ? el.checked : el.value;
+        if (k === 'prices') { d.prices[sub] = parseFloat(String(v).replace(',', '.')) || 0; }
+        else if (k === 'raises' || k === 'primes') { if (+v) d[k][sub] = +v; else delete d[k][sub]; }
+        else if (k === 'fire') { d.fire = d.fire.filter(x => x !== sub); if (v) d.fire.push(sub); }
+        else if (k === 'training') { d.training = v ? sub : null; main.querySelectorAll('[data-k^="training."]').forEach(o => { if (o !== el) o.checked = false; }); }
+        else if (k === 'hire') d.hire = v === 'none' ? null : v;
+        else if (['ot', 'pub'].includes(k)) d[k] = +v;
+        else d[k] = v;
+        if (this.me.validated) this.net.send({ t: 'dec', dec: d, validate: false, unvalidate: true });
+        this.push();
+        if (el.dataset.re) this.render();
+      });
+    });
+    const qb = $('#qcmgo'); if (qb) qb.onclick = () => { qb.disabled = true; this.net.send({ t: 'qcmStart' }); };
+  },
+  /* ----- onglets ----- */
+  tab_board() {
+    const me = this.me, pub = this.pub, pack = this.pack(), L = this.last();
+    const news = (pub.nextEvents || []).map(n => `<div class="msg news">📰 ${esc(n)}</div>`).join('');
+    if (!L) return `<h2>Semaine 1 : à toi de jouer</h2>${news}
+      <div class="card"><p>Tu diriges <b>${esc(me.nom)}</b>, ${esc(pack.nom.toLowerCase())} avec ${me.staff.length} salarié·e·s et ${eur(me.cash)} en banque.</p>
+      <p>Chaque semaine, tu prends tes décisions dans les onglets <b>Prix</b>, <b>Équipe</b>${pack.simple ? '' : ', <b>Commercial</b>'} et <b>Études</b>, puis tu valides. Les résultats tombent quand toute la classe a joué.</p>
+      <p class="mut">Attention : certaines décisions mettent plusieurs semaines à produire leur effet, et tes salariés ne te disent pas tout…</p></div>`;
+    const tot = k => pack.prestations.reduce((s, p) => s + L[k][p.k], 0);
+    const prev = me.results[me.results.length - 2];
+    const delta = (a, b) => b === undefined ? '' : `<i class="${a >= b ? 'pos' : 'neg'}">${a >= b ? '▲' : '▼'} ${eur(Math.abs(a - b))}</i>`;
+    const rent = me.cum.ca > 0 ? me.cum.res / me.cum.ca * 100 : 0;
+    const load = Math.min(100, Math.round(L.load * 100));
+    const msgs = [...(pub.news || []).map(n => ({ t: 'news', m: n })), ...L.msgs].map(m => `<div class="msg ${m.t === 'alerte' ? 'alerte' : m.t === 'news' ? 'news' : ''}">${esc(m.m)}</div>`).join('') + L.signals.map(s => `<div class="msg sig">👀 ${esc(s)}</div>`).join('');
+    return `<h2>Résultats de la semaine ${L.week}</h2>${news}
+      <div class="kpis">
+        <div class="kpi"><span>Chiffre d'affaires</span><b>${eur(L.ca)}</b> ${delta(L.ca, prev?.ca)}</div>
+        <div class="kpi"><span>Résultat de la semaine</span><b class="${L.res >= 0 ? 'pos' : 'neg'}">${eur(L.res)}</b> ${delta(L.res, prev?.res)}</div>
+        <div class="kpi"><span>Trésorerie</span><b class="${me.cash >= 0 ? '' : 'neg'}">${eur(me.cash)}</b></div>
+        <div class="kpi"><span>Rentabilité cumulée</span><b>${pct(rent)}</b></div>
+        <div class="kpi"><span>${esc(pack.clients[0].toUpperCase() + pack.clients.slice(1))} servi·e·s</span><b>${tot('served')}</b></div>
+        <div class="kpi"><span>Demandes non servies</span><b class="${tot('lost') ? 'neg' : ''}">${tot('lost')}</b></div>
+        <div class="kpi"><span>Planning rempli</span><b>${load} %</b></div>
+        <div class="kpi"><span>Note en ligne</span><b>${L.note.toLocaleString('fr-FR')} / 5</b></div>
+      </div>
+      <div class="two"><div class="grid">
+        <div class="card"><h3>Évolution</h3>${this.chart()}</div>
+        <div class="card"><h3>Compte de résultat de la semaine</h3>${this.cr(L)}</div></div>
+        <div class="grid"><div class="card"><h3>Ce qui s'est passé</h3>${msgs || '<p class="mut">Semaine calme.</p>'}</div>
+        <div class="card"><h3>Avis de ${esc(pack.clients === 'commandes' ? 'cabinets dentaires' : pack.clients === 'heures demandées' ? 'bénéficiaires' : pack.clients === 'journées-enfant' ? 'parents' : 'clientes')}</h3>${L.avis.map(a => `<div class="avis">${esc(a)}</div>`).join('')}</div></div></div>`;
+  },
+  cr(L) {
+    const pack = this.pack();
+    const lines = [['Salaires bruts', L.ch.salaires], ['Charges sociales patronales (30 %)', L.ch.cotis], ['Achats (produits, matériaux)', L.ch.achats], [`Charges fixes (${pack.fixesDetail})`, L.ch.fixes], ['Publicité', L.ch.pub], ['Primes (charges comprises)', L.ch.primes], ['Formation', L.ch.formation], ['Recrutement', L.ch.recrut], ['Indemnités de départ', L.ch.indem], ['Études et enquêtes', L.ch.enquetes], ['Frais bancaires (découvert)', L.ch.banque]].filter(l => l[1]);
+    const prest = pack.prestations.map(p => `<tr><td>${esc(p.nom)}</td><td class="n">${L.served[p.k]} × ${eur(this.me.results.length ? (this.me.prices[p.k]) : p.ref, 2)}</td><td class="n">${eur(L.served[p.k] * this.me.prices[p.k])}</td></tr>`).join('');
+    return `<div class="scroll"><table><tr><th>Produits</th><th class="n">Détail</th><th class="n">Montant</th></tr>${prest}
+      <tr><td><b>Chiffre d'affaires HT</b></td><td></td><td class="n"><b>${eur(L.ca)}</b></td></tr>
+      <tr><th>Charges</th><th></th><th></th></tr>${lines.map(l => `<tr><td>${esc(l[0])}</td><td></td><td class="n">${eur(l[1])}</td></tr>`).join('')}
+      <tr><td><b>Total des charges</b></td><td></td><td class="n"><b>${eur(L.charges)}</b></td></tr>
+      <tr><td><b>Résultat</b></td><td></td><td class="n"><b class="${L.res >= 0 ? 'pos' : 'neg'}">${eur(L.res)}</b></td></tr></table></div>`;
+  },
+  chart() {
+    const R = this.me.results; const W = 600, H = 190, pad = 34;
+    const vals = R.flatMap(r => [r.ca, r.res, r.cash]); const mx = Math.max(100, ...vals), mn = Math.min(0, ...vals);
+    const y = v => H - pad - (v - mn) / (mx - mn) * (H - pad - 12); const n = Math.max(R.length, 4); const bw = (W - pad) / n;
+    const bars = R.map((r, i) => `<rect x="${pad + i * bw + bw * .15}" y="${y(Math.max(0, r.ca))}" width="${bw * .32}" height="${Math.abs(y(r.ca) - y(0))}" fill="#0d7680" rx="3"/><rect x="${pad + i * bw + bw * .5}" y="${y(Math.max(0, r.res))}" width="${bw * .32}" height="${Math.abs(y(r.res) - y(0))}" fill="${r.res >= 0 ? '#2b8a3e' : '#c92a2a'}" rx="3"/><text x="${pad + i * bw + bw / 2}" y="${H - 14}" text-anchor="middle" font-size="12" fill="#5c6670">S${r.week}</text>`).join('');
+    const line = R.map((r, i) => `${pad + i * bw + bw / 2},${y(r.cash)}`).join(' ');
+    return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="${pad}" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#adb5bd"/>${bars}<polyline points="${line}" fill="none" stroke="#990f3d" stroke-width="3"/>${R.map((r, i) => `<circle cx="${pad + i * bw + bw / 2}" cy="${y(r.cash)}" r="4" fill="#990f3d"/>`).join('')}<text x="2" y="14" font-size="11" fill="#5c6670">${Math.round(mx)} €</text></svg>
+      <div class="row tiny"><span><b style="color:#0d7680">■</b> Chiffre d'affaires</span><span><b style="color:#2b8a3e">■</b> Résultat</span><span><b style="color:#990f3d">●</b> Trésorerie</span></div>`;
+  },
+  tab_prix() {
+    const me = this.me, pack = this.pack(), L = this.last(), d = this.dec, cr = me.cr;
+    const full = cr && pack.prestations.every(p => cr[p.k]);
+    return `<h2>Tes prix (HT)</h2><p class="mut">Les clients comparent tes prix à ceux des autres entreprises de la classe et du quartier.</p>
+      ${pack.prestations.map(p => `<div class="price"><div><b>${esc(p.nom)}</b><div class="tiny mut">Durée : ${p.min} min${p.note ? ' · ' + esc(p.note) : ''}<br>Produits / matériaux : ${eur(p.mat * ENG.GAMME[me.gamme].cout, 2)}${!pack.simple ? ' (gamme ' + ENG.GAMME[me.gamme].nom.toLowerCase() + ')' : ''}</div></div>
+        <div><input type="number" step="0.5" min="1" data-k="prices.${p.k}" value="${d.prices[p.k]}"> €</div>
+        <div class="small">${L ? `Semaine ${L.week} : <b>${L.served[p.k]}</b> servi·e·s, <b class="${L.lost[p.k] ? 'neg' : ''}">${L.lost[p.k]}</b> refusé·e·s faute de place` : ''}
+        ${full ? `<div class="tiny mut" style="margin-top:4px">Coût de revient estimé : produits ${eur(cr[p.k].mat, 2)} + main-d'œuvre ${eur(cr[p.k].mo, 2)} + part des frais fixes ${eur(cr[p.k].fixe, 2)} = <b>${eur(cr[p.k].total, 2)}</b></div>` : ''}</div></div>`).join('')}
+      <div class="card" style="margin-top:18px"><h3>Aide au calcul</h3><p class="small">Coût d'une minute de travail (salaire moyen + 30 % de charges) : <b>${eur(cr.coutMin, 2)}</b>.<br>Charges fixes : <b>${eur(pack.fixes)}</b> par semaine (${esc(pack.fixesDetail)}).</p>
+      ${full ? '' : '<p class="small mut">À toi de calculer le coût de revient : produits + (durée × coût d\'une minute) + une part des charges fixes.</p>'}</div>`;
+  },
+  tab_equipe() {
+    const me = this.me, pack = this.pack(), d = this.dec;
+    const staff = me.staff.map(s => `<div class="sal"><div class="row"><div class="av" style="background:${colorOf(s.nom)}">${esc(s.nom[0])}</div><div><b>${esc(s.nom)}</b>${s.newbie ? ' <span class="pill">Nouveau·elle</span>' : ''}<div class="tiny mut">${esc(pack.metierSal)} · ${eur(s.wage, 2)} brut / h</div><div class="tiny mut">Dernière augmentation : ${s.wsr === 0 ? 'cette semaine' : s.wsr > s.since ? `il y a plus de ${s.wsr} semaines` : `il y a ${s.wsr} semaine${s.wsr > 1 ? 's' : ''}`}</div></div></div>
+      <label>Augmentation<select data-k="raises.${s.id}"><option value="0">Aucune</option>${[3, 5, 10].map(v => `<option value="${v}" ${d.raises[s.id] == v ? 'selected' : ''}>+${v} % (${eur(s.wage * v / 100 * 35 * 1.3)}/sem.)</option>`).join('')}</select></label>
+      <label>Prime<select data-k="primes.${s.id}"><option value="0">Aucune</option>${[50, 100, 200].map(v => `<option value="${v}" ${d.primes[s.id] == v ? 'selected' : ''}>${v} €</option>`).join('')}</select></label>
+      ${pack.simple ? '' : `<label class="ck"><input type="checkbox" data-k="training.${s.id}" ${d.training === s.id ? 'checked' : ''}> Former (${ENG.FORMATION} €, 1 jour d'absence)</label>`}
+      <label class="ck"><input type="checkbox" data-k="fire.${s.id}" ${d.fire.includes(s.id) ? 'checked' : ''}> Se séparer de ce salarié (indemnité ${eur(s.wage * 70)})</label></div>`).join('');
+    const cands = me.candidates.length ? `<div class="card" style="margin-top:16px"><h3>Candidatures reçues</h3><p class="small mut">Choisis un·e candidat·e : il ou elle commence cette semaine, mais aura besoin d'une semaine d'intégration.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">
+      ${me.candidates.map(c => `<label class="cand"><input type="radio" name="hire" data-k="hire" value="${c.id}" ${d.hire === c.id ? 'checked' : ''}><b>${esc(c.nom)}</b><span class="small">${esc(c.diplome)} · ${c.exp ? c.exp + ' an' + (c.exp > 1 ? 's' : '') + ' d\'expérience' : 'Débutant·e'}</span><span class="small">Salaire demandé : <b>${eur(c.wage, 2)}</b> / h</span><span class="tiny mut">Entretien : ${esc(c.comment)}</span></label>`).join('')}
+      <label class="cand"><input type="radio" name="hire" data-k="hire" value="none" ${!d.hire ? 'checked' : ''}><b>Ne recruter personne</b></label></div></div>` : '';
+    return `<h2>Ton équipe (${me.staff.length})</h2><div class="staff">${staff || '<p>Tu n\'as plus aucun salarié !</p>'}</div>${cands}
+      <div class="card" style="margin-top:16px"><h3>Actions RH</h3>
+      <div class="opt"><label class="row"><input type="checkbox" data-k="annonce" ${d.annonce ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Publier une offre d'emploi (${ENG.ANNONCE} €) : les candidatures arrivent la semaine prochaine</label></div>
+      <div class="opt"><label class="row"><input type="checkbox" data-k="interviews" ${d.interviews ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Faire des entretiens individuels (gratuit, mais 1 h de travail en moins par salarié)</label></div>
+      ${pack.simple ? '' : `<div class="opt"><span>Heures supplémentaires pour toute l'équipe (payées +25 %)</span><div class="choices">${[0, 4, 8].map(v => `<label class="choice"><input type="radio" name="ot" data-k="ot" value="${v}" ${d.ot == v ? 'checked' : ''}>${v ? '+' + v + ' h / semaine' : 'Aucune'}</label>`).join('')}</div></div>`}</div>`;
+  },
+  tab_com() {
+    const d = this.dec;
+    const ch = (k, opts) => `<div class="choices">${opts.map(([v, l]) => `<label class="choice"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${d[k] == v ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
+    return `<h2>Commercial</h2>
+      <div class="card opt"><h3>Publicité cette semaine</h3><p class="small mut">Affiches, réseaux sociaux, flyers…</p>${ch('pub', [[0, 'Aucune'], [100, '100 €'], [250, '250 €'], [500, '500 €']])}</div>
+      <div class="card opt"><h3>Gamme de produits</h3><p class="small mut">Économique : produits 30 % moins chers. Premium : produits 45 % plus chers.</p>${ch('gamme', [['eco', 'Économique'], ['std', 'Standard'], ['prem', 'Premium']])}</div>
+      <div class="card opt"><h3>Horaires d'ouverture</h3>${ch('horaires', [['normal', 'Horaires normaux'], ['elargi', 'Horaires élargis (soirée et samedi)']])}</div>`;
+  },
+  tab_etudes() {
+    const me = this.me, d = this.dec, pack = this.pack();
+    const infos = me.results.slice().reverse().map(r => {
+      const i = r.info || {}; const out = [];
+      if (i.survey) out.push(`<div class="msg"><b>Enquête de satisfaction (S${r.week})</b> : note ${i.survey.note.toLocaleString('fr-FR')}/10. Principaux retours : ${i.survey.raisons.map(esc).join(', ')}.</div>`);
+      if (i.interviews) out.push(`<div class="msg"><b>Entretiens individuels (S${r.week})</b><br>${i.interviews.map(x => `${esc(x.nom)} : <b>${esc(x.humeur)}</b>. Souhaite surtout ${esc(x.souhait)}.`).join('<br>')}</div>`);
+      if (i.study) out.push(`<div class="msg"><b>Étude des prix du marché (S${r.week})</b><br>${pack.prestations.map(p => `${esc(p.nom)} : prix moyen ${eur(i.study[p.k], 2)}`).join('<br>')}</div>`);
+      return out.join('');
+    }).join('');
+    return `<h2>Études et informations</h2><p class="mut">S'informer coûte, mais décider à l'aveugle coûte souvent plus cher. Les résultats arrivent avec ceux de la semaine.</p>
+      <div class="card opt"><label class="row"><input type="checkbox" data-k="survey" ${d.survey ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Enquête de satisfaction clients (${ENG.ENQUETE} €)</label>
+      ${pack.simple ? '' : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude des prix des concurrents (${ENG.ETUDE} €)</label>`}
+      <label class="row"><input type="checkbox" data-k="interviews" ${d.interviews ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Entretiens individuels avec les salariés (gratuit, 1 h de travail en moins par salarié)</label></div>
+      <h3 style="margin-top:18px">Informations obtenues</h3>${infos || '<p class="mut">Aucune pour l\'instant.</p>'}`;
+  },
+  tab_indice() {
+    const me = this.me, pub = this.pub;
+    const hints = me.hints.slice().reverse().map(h => `<div class="hint" style="margin-bottom:10px">💡 ${esc(h.text)}<div class="tiny mut" style="font-weight:500">Semaine ${h.week} · indice de niveau ${h.level}/3 · QCM ${String(h.score).replace('.', ',')}/10</div></div>`).join('');
+    const past = me.qcmDone.length ? `<p class="small mut">QCM passés : semaine${me.qcmDone.length > 1 ? 's' : ''} ${me.qcmDone.join(', ')}.</p>` : '';
+    let box;
+    if (!pub.options.qcm) box = '<p class="mut">Les QCM sont désactivés pour cette partie.</p>';
+    else if (this.qcmAvailable()) box = `<div class="card"><h3>QCM disponible !</h3><p>10 questions de cours. Bonne réponse : +1. Mauvaise réponse : −0,5. Sans réponse : 0.<br>À partir de <b>6/10</b>, tu gagnes un indice sur le problème principal de ton entreprise. Plus ta note est haute, plus l'indice est précis.</p><button id="qcmgo">Commencer le QCM</button></div>`;
+    else box = `<div class="card"><p>Les QCM s'ouvrent en <b>semaine 4</b> et en <b>semaine 7</b>${pub.weeks < 8 ? ' (semaine 3 pour une partie courte)' : ''}.</p></div>`;
+    return `<h2>Indices</h2>${box}${past}<h3 style="margin-top:18px">Tes indices</h3>${hints || '<p class="mut">Aucun indice pour l\'instant.</p>'}`;
+  },
+  tab_journal() {
+    const me = this.me;
+    return `<h2>Journal de bord</h2><p class="mut">Tes diagnostics semaine après semaine. Relis-les : avais-tu vu juste ?</p>
+      ${me.diag.slice().reverse().map(x => `<div class="msg"><b>Semaine ${x.week}</b> : ${esc(x.text || '(pas de diagnostic)')}</div>`).join('') || '<p class="mut">Vide pour l\'instant.</p>'}`;
+  },
+  renderQcm() {
+    const q = this.qcm; const div = document.createElement('div'); div.className = 'modal'; div.id = 'qcmm';
+    div.innerHTML = `<div class="box"><h2>QCM : 10 questions</h2><p class="small mut">+1 si juste, −0,5 si faux, 0 si « Je ne sais pas ». Il faut au moins 6/10 pour obtenir un indice.</p>
+      ${q.qs.map((x, i) => `<div class="q" id="q${i}"><b>${i + 1}. ${esc(x.q)}</b><div class="opts">${x.opts.map((o, j) => `<label><input type="radio" name="qa${i}" value="${j}"> ${esc(o)}</label>`).join('')}<label><input type="radio" name="qa${i}" value="-1" checked> <i>Je ne sais pas</i></label></div></div>`).join('')}
+      <div class="row" style="margin-top:16px"><button id="qsub">Valider mes réponses</button><span class="small mut">Une seule tentative.</span></div></div>`;
+    document.body.appendChild(div);
+    div.querySelector('#qsub').onclick = () => {
+      const ans = q.qs.map((_, i) => +div.querySelector(`input[name=qa${i}]:checked`).value);
+      div.querySelector('#qsub').disabled = true; this.net.send({ t: 'qcmSubmit', answers: ans });
+    };
+  },
+  qcmResult(m) {
+    const div = $('#qcmm'); if (!div) return;
+    m.correction.forEach((ok, i) => { const el = div.querySelector('#q' + i); const a = +div.querySelector(`input[name=qa${i}]:checked`).value; el.classList.add(a === ok ? 'good' : a === -1 ? 'x' : 'bad'); el.querySelectorAll('label')[ok].style.fontWeight = '800'; el.querySelectorAll('input').forEach(x => x.disabled = true); });
+    const box = div.querySelector('.box');
+    const res = document.createElement('div'); res.style.cssText = 'position:sticky;bottom:-24px;background:#fff;padding:16px 0;border-top:2px solid #e2e6ea';
+    res.innerHTML = `<h2>Ta note : ${String(m.score).replace('.', ',')}/10</h2>${m.hint ? `<div class="hint">💡 ${esc(m.hint.text)}</div><p class="small mut">Indice de niveau ${m.hint.level}/3.</p>` : '<p>Pas d\'indice cette fois : il fallait au moins 6/10. Les bonnes réponses sont en gras.</p>'}<button id="qclose">Fermer</button>`;
+    box.appendChild(res); res.scrollIntoView({ behavior: 'smooth' });
+    res.querySelector('#qclose').onclick = () => { div.remove(); this.tab = 'indice'; this.render(); };
+  },
+  showResultsSplash() {
+    const L = this.last(); if (!L) return;
+    const old = $('#splash'); if (old) old.remove();
+    const div = document.createElement('div'); div.className = 'modal'; div.id = 'splash';
+    const mv = this.me.prevRank && this.me.rank ? this.me.prevRank - this.me.rank : 0;
+    div.innerHTML = `<div class="box" style="text-align:center"><p class="mut">Résultats de la semaine ${L.week}</p><h1 class="${L.res >= 0 ? 'pos' : 'neg'}">${eur(L.res)}</h1><p>de résultat, pour ${eur(L.ca)} de chiffre d'affaires.</p>
+      <p style="font-size:22px;font-weight:800">${this.me.rank}e sur ${this.me.n} ${mv > 0 ? '<span class="pos">▲ ' + mv + '</span>' : mv < 0 ? '<span class="neg">▼ ' + (-mv) + '</span>' : ''}</p><button id="spok">Voir le détail</button></div>`;
+    document.body.appendChild(div); div.querySelector('#spok').onclick = () => div.remove();
+  },
+  renderEnd() {
+    const me = this.me, pack = this.pack();
+    const rent = me.cum.ca > 0 ? me.cum.res / me.cum.ca * 100 : 0;
+    $('#bar').innerHTML = '';
+    $('#main').innerHTML = `<div class="wait" style="text-align:left;place-items:stretch;max-width:860px;margin:0 auto">
+      <h1>Partie terminée</h1><p style="font-size:20px">Classement final : <b>${me.rank}e sur ${me.n}</b></p>
+      <div class="kpis"><div class="kpi"><span>CA cumulé</span><b>${eur(me.cum.ca)}</b></div><div class="kpi"><span>Résultat cumulé</span><b class="${me.cum.res >= 0 ? 'pos' : 'neg'}">${eur(me.cum.res)}</b></div><div class="kpi"><span>Rentabilité</span><b>${pct(rent)}</b></div><div class="kpi"><span>Trésorerie finale</span><b>${eur(me.cash)}</b></div></div>
+      <div class="card"><h3>Évolution</h3>${this.chart()}</div>
+      <div class="card"><h3>Bilan : réponds sur ta copie</h3><ol>
+        <li>À quel moment ton entreprise a-t-elle connu sa première vraie difficulté ? Quel signe aurais-tu pu voir plus tôt ?</li>
+        <li>Tes salariés étaient-ils motivés ? Qu'as-tu fait (ou oublié de faire) pour eux ?</li>
+        <li>Ton prix couvrait-il ton coût de revient ? Explique avec un calcul.</li>
+        <li>As-tu recruté au bon moment ? Combien de clients as-tu perdus faute de place ?</li>
+        <li>Si tu rejouais, quelles sont les trois décisions que tu changerais ?</li></ol></div>
+      <div class="card"><h3>Ton journal de bord</h3>${me.diag.map(x => `<div class="msg"><b>S${x.week}</b> : ${esc(x.text || '(vide)')}</div>`).join('')}</div></div>`;
+  }
+};
+
+/* =============== ENSEIGNANT (HÔTE) =============== */
+const Prof = {
+  g: null, net: null, bc: null, conns: {}, sel: null,
+  start() {
+    this.bc = new BroadcastChannel('eco-screen');
+    this.bc.onmessage = e => { if (e.data?.t === 'screenHello' && this.g) this.toScreen(); };
+    const saved = store.get('eco-host');
+    if (this.g) return this.renderGame();
+    ROOT.innerHTML = `<div class="prof"><div class="head"><h1>Espace enseignant</h1><span class="sp"></span><a href="#" class="small">← Accueil élève</a></div>
+      ${saved ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3>Partie en cours : ${esc(saved.code)}</h3><p class="small">${Object.keys(saved.firms).length} entreprises · semaine ${Math.min(saved.week, saved.weeks)}/${saved.weeks} · ${saved.phase === 'end' ? 'terminée' : 'en cours'}</p><div class="row"><button id="resume">Reprendre cette partie</button><button class="ghost" id="drop">Supprimer</button></div></div>` : ''}
+      <div class="card"><h2>Nouvelle partie</h2><form class="form" id="nf" style="max-width:640px">
+        <div><label>Métiers proposés aux élèves</label><div class="packs" style="margin-top:6px">${Object.values(PACKS).map(p => `<label class="packopt"><input type="checkbox" name="pk" value="${p.id}" ${!p.simple ? 'checked' : ''}> ${esc(p.nom)} ${p.simple ? '<span class="pill">version simplifiée</span>' : ''}</label>`).join('')}</div></div>
+        <label>Nombre de semaines<select id="nw"><option value="6">6 semaines (≈ 35 min)</option><option value="8" selected>8 semaines (≈ 50 min)</option><option value="10">10 semaines (≈ 1 h)</option></select></label>
+        <label>Temps de décision par semaine<select id="nd"><option value="180">3 min</option><option value="240" selected>4 min</option><option value="300">5 min</option><option value="420">7 min</option></select></label>
+        <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (semaines 4 et 7)</label>
+        <label class="row" style="font-weight:500"><input type="checkbox" id="nc" style="min-height:auto;width:20px;height:20px"> Afficher le coût de revient détaillé pour tous (toujours affiché en version simplifiée)</label>
+        <button>Créer la partie</button></form></div>
+      <div class="card" style="margin-top:16px"><h3>Comment ça marche</h3><ol class="small"><li>Créez la partie : un code de 4 lettres s'affiche.</li><li>Ouvrez l'écran de projection (bouton dans le tableau de bord) et projetez-le.</li><li>Les élèves ouvrent le lien du jeu sur leur PC et tapent le code.</li><li>Lancez la partie. Chaque semaine, lancez la simulation quand le chrono est fini ou que tout le monde a validé.</li></ol>
+      <p class="small mut">Gardez cet onglet ouvert pendant toute la séance : c'est lui qui fait tourner la partie. Si vous le fermez par erreur, rouvrez la page et cliquez sur « Reprendre ».</p></div></div>`;
+    $('#nf').addEventListener('submit', e => {
+      e.preventDefault();
+      const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
+      if (!packs.length) return;
+      const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)];
+      this.g = ENG.newGame({ code, packs, weeks: +$('#nw').value, duree: +$('#nd').value, qcm: $('#nq').checked, aideCout: $('#nc').checked });
+      this.save(); this.open();
+    });
+    $('#resume') && ($('#resume').onclick = () => { this.g = saved; this.open(); });
+    $('#drop') && ($('#drop').onclick = () => { if ($('#drop').dataset.sure) { store.del('eco-host'); this.start(); } else { $('#drop').dataset.sure = 1; $('#drop').textContent = 'Confirmer la suppression'; } });
+  },
+  save() { store.set('eco-host', this.g); },
+  open() {
+    this.netState = 'Connexion…';
+    this.net = NET.host(this.g.code, {
+      onMsg: (id, m) => this.onMsg(id, m),
+      onOpen: () => { this.netState = NET.LOCAL ? 'Mode test local' : 'En ligne'; this.renderGame(); },
+      onError: e => { this.netState = e; this.renderGame(); }
+    });
+    clearInterval(this.tick); this.tick = setInterval(() => this.onTick(), 1000);
+    this.renderGame();
+  },
+  onTick() {
+    const g = this.g; const el = $('#pchrono');
+    if (g.phase === 'decide' && g.deadline) {
+      const s = (g.deadline - Date.now()) / 1000; if (el) el.textContent = fmtTime(s);
+      if (s <= 0 && $('#auto')?.checked && !this.autoDone) { this.autoDone = true; this.runWeek(); }
+    }
+  },
+  onMsg(id, m) {
+    const g = this.g; if (!m || typeof m !== 'object') return;
+    if (m.t === 'hello') {
+      let f = m.token && g.firms[m.token];
+      if (!f && m.name && m.firm) f = Object.values(g.firms).find(x => x.student.toLowerCase() === String(m.name).trim().toLowerCase() && x.nom.toLowerCase() === String(m.firm).trim().toLowerCase());
+      if (!f) {
+        if (!m.name || !m.firm) return this.net.send(id, { t: 'err', m: 'Prénom et nom d\'entreprise obligatoires.' });
+        if (g.phase === 'end') return this.net.send(id, { t: 'err', m: 'La partie est terminée.' });
+        if (!m.pack || !g.packs.includes(m.pack)) { if (g.packs.length === 1) m.pack = g.packs[0]; else return this.net.send(id, { t: 'choosePack', packs: g.packs }); }
+        if (Object.values(g.firms).some(x => x.nom.toLowerCase() === String(m.firm).trim().toLowerCase())) return this.net.send(id, { t: 'err', m: 'Ce nom d\'entreprise est déjà pris. Choisis-en un autre.' });
+        const token = 't' + Math.random().toString(36).slice(2, 12);
+        f = ENG.addFirm(g, token, String(m.name).trim(), String(m.firm).trim(), m.pack);
+        if (g.phase === 'decide' && g.week > 1) { /* arrivée en cours : rattrape la trésorerie de départ, pas d'historique */ }
+      }
+      for (const [cid, t] of Object.entries(this.conns)) if (t === f.token && cid !== id) delete this.conns[cid];
+      this.conns[id] = f.token;
+      this.net.send(id, { t: 'welcome', token: f.token });
+      this.sendState(f.token); this.save(); this.renderGame(); this.toScreen();
+      return;
+    }
+    const token = this.conns[id]; const f = token && g.firms[token]; if (!f) return;
+    if (m.t === 'dec' && g.phase === 'decide') {
+      f.dec = m.dec;
+      if (m.validate) f.validated = true;
+      if (m.unvalidate) f.validated = false;
+      this.save();
+      if (m.validate || m.unvalidate) { this.sendState(token); this.renderGame(); this.toScreen(); this.broadcastPub(); }
+      else if (this.sel === token) this.renderGame();
+    }
+    if (m.t === 'qcmStart' && ENG.qcmOpen(g) && !f.qcm.some(q => q.week === g.week)) {
+      f._qcm = f._qcm && f._qcm.week === g.week ? f._qcm : { week: g.week, qs: ENG.makeQcm(g, f, g.week) };
+      this.save();
+      this.net.send(id, { t: 'qcm', qs: f._qcm.qs.map(q => ({ q: q.q, opts: q.opts })) });
+    }
+    if (m.t === 'qcmSubmit' && f._qcm && f._qcm.week === g.week && !f.qcm.some(q => q.week === g.week)) {
+      const ans = (m.answers || []).map(a => Number.isInteger(a) ? a : -1);
+      const score = ENG.gradeQcm(f._qcm.qs, ans);
+      const hint = ENG.hintFor(g, f, score);
+      f.qcm.push({ week: g.week, score, level: hint?.level || 0 });
+      if (hint) f.hints.push({ week: g.week, text: hint.text, level: hint.level, score, cause: hint.cause });
+      this.net.send(id, { t: 'qcmResult', score, hint, correction: f._qcm.qs.map(q => q.ok) });
+      delete f._qcm; this.save(); this.sendState(token); this.renderGame();
+    }
+  },
+  sendState(token) {
+    const pub = ENG.publicView(this.g);
+    for (const [cid, t] of Object.entries(this.conns)) if (t === token) this.net.send(cid, { t: 'state', pub, me: ENG.studentView(this.g, this.g.firms[t]) });
+  },
+  broadcastPub() { for (const t of new Set(Object.values(this.conns))) this.sendState(t); },
+  toScreen(reveal) { try { this.bc.postMessage({ t: 'pub', pub: ENG.publicView(this.g), url: baseUrl(), reveal: !!reveal }); } catch (e) { } },
+  startGame() { const g = this.g; g.phase = 'decide'; g.week = 1; g.deadline = Date.now() + g.options.duree * 1000; this.autoDone = false; this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
+  runWeek() {
+    const g = this.g; if (g.phase !== 'decide') return;
+    ENG.simulateWeek(g);
+    g.week++;
+    if (g.week > g.weeks) { g.phase = 'end'; g.deadline = null; }
+    else { g.deadline = Date.now() + g.options.duree * 1000 + 20000; }
+    this.autoDone = false;
+    this.save(); this.broadcastPub(); this.toScreen(true); this.renderGame();
+  },
+  addEvent(id) { const g = this.g; if (!EVENEMENTS[id]) return; g.events.push({ week: g.week, id }); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
+  renderGame() {
+    const g = this.g; if (!g || location.hash !== '#prof') return;
+    const firms = g.order.map(t => g.firms[t]);
+    const nVal = firms.filter(f => f.validated).length;
+    const auto = $('#auto') ? $('#auto').checked : true;
+    const curEv = ENG.activeEvents(g, g.week).map(e => e.nom);
+    const rows = firms.slice().sort((a, b) => (a.rank || 99) - (b.rank || 99)).map(f => {
+      const L = f.results[f.results.length - 1]; const mot = f.staff.length ? f.staff.reduce((s, x) => s + x.mot, 0) / f.staff.length : 0;
+      const dg = ENG.diagnose(g, f)[0]; const lastDiag = f.diag[f.diag.length - 1];
+      const online = Object.values(this.conns).includes(f.token);
+      return `<tr data-t="${f.token}" class="${this.sel === f.token ? 'sel' : ''}" style="cursor:pointer"><td>${f.rank || '–'}</td><td><b>${esc(f.nom)}</b><br><span class="tiny mut">${esc(f.student)} ${online ? '🟢' : '⚪'}</span></td><td><span class="tag" style="background:${PACKS[f.pack].couleur}">${esc(PACKS[f.pack].court)}</span></td>
+        <td>${g.phase === 'decide' ? (f.validated ? '✅' : '…') : ''}</td><td class="n">${L ? eur(L.ca) : '–'}</td><td class="n ${L && L.res < 0 ? 'neg' : ''}">${L ? eur(L.res) : '–'}</td><td class="n ${f.cash < 0 ? 'neg' : ''}">${eur(f.cash)}</td><td class="n">${pct(ENG.rentab(f))}</td>
+        <td class="n">${f.staff.length}</td><td class="n ${mot < 45 ? 'neg' : ''}">${Math.round(mot)}</td><td class="n">${Math.round(f.rep)}</td><td class="n">${L ? Math.round(L.load * 100) + ' %' : '–'}</td>
+        <td class="small"><span class="flag ${dg.id === 'ok' ? 'pos' : 'neg'}">${esc(DIAG_LIB[dg.id])}</span>${lastDiag ? `<br><span class="mut">Élève : « ${esc(lastDiag.text || '—')} »</span>` : ''}</td></tr>`;
+    }).join('');
+    const sf = this.sel && g.firms[this.sel];
+    ROOT.innerHTML = `<div class="prof">
+      <div class="head"><div><div class="tiny mut">Code de la partie</div><div class="bigcode">${esc(g.code)}</div></div>
+        <div><div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b><div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)}</div></div>
+        <span style="flex:1"></span><button class="sec" id="scr">Ouvrir l'écran de projection</button></div>
+      <div class="card row" style="margin-bottom:16px">
+        ${g.phase === 'lobby' ? `<b>${firms.length} entreprise(s) connectée(s)</b><button id="go">Démarrer la partie</button>` : ''}
+        ${g.phase === 'decide' ? `<b style="font-size:20px">Semaine ${g.week}/${g.weeks}</b><span class="chrono" id="pchrono" style="background:var(--ink);color:#fff">–</span><span><b>${nVal}/${firms.length}</b> ont validé</span>
+          <button id="run">Lancer la semaine ${g.week}</button><button class="ghost" id="plus">+1 min</button>
+          <label class="row small" style="font-weight:500"><input type="checkbox" id="auto" ${auto ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> Lancer automatiquement à la fin du chrono</label>` : ''}
+        ${g.phase === 'end' ? `<b style="font-size:20px">Partie terminée</b>` : ''}
+        <span style="flex:1"></span>
+        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select>` : ''}
+        <button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="quit">Quitter</button></div>
+      ${curEv.length ? `<div class="msg news">Évènement(s) cette semaine : ${curEv.map(esc).join(', ')}</div>` : ''}
+      <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>Métier</th><th>Validé</th><th class="n">CA sem.</th><th class="n">Résultat sem.</th><th class="n">Trésorerie</th><th class="n">Rentab.</th><th class="n">Salariés</th><th class="n">Motiv.*</th><th class="n">Réput.*</th><th class="n">Planning</th><th>Vrai problème* / diagnostic de l'élève</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des élèves…</td></tr>'}</table></div>
+      <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail.</p></div>
+      ${sf ? this.detail(sf) : ''}</div>`;
+    $('#scr').onclick = () => { const w = window.open(baseUrl() + '#ecran', 'ecran'); if (!w) location.hash = '#ecran'; setTimeout(() => this.toScreen(), 800); };
+    $('#go') && ($('#go').onclick = () => this.startGame());
+    $('#run') && ($('#run').onclick = () => this.runWeek());
+    $('#plus') && ($('#plus').onclick = () => { g.deadline = Math.max(Date.now(), g.deadline) + 60000; this.save(); this.broadcastPub(); this.toScreen(); });
+    $('#ev') && ($('#ev').onchange = e => { if (e.target.value) this.addEvent(e.target.value); });
+    $('#csv').onclick = () => this.csv();
+    $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = ''; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Fermer la partie ? (elle reste sauvegardée)'; } };
+    document.querySelectorAll('tr[data-t]').forEach(tr => tr.onclick = () => { this.sel = this.sel === tr.dataset.t ? null : tr.dataset.t; this.renderGame(); });
+    this.onTick();
+  },
+  detail(f) {
+    const g = this.g, pack = PACKS[f.pack];
+    return `<div class="card" style="margin-top:16px"><h2>${esc(f.nom)} <span class="mut small">(${esc(f.student)}, ${esc(pack.nom)})</span></h2>
+      <div class="two"><div><h3>Équipe (valeurs cachées)</h3><table><tr><th>Salarié</th><th class="n">€/h</th><th class="n">Motiv.</th><th class="n">Fatigue</th><th class="n">Compét.</th><th class="n">Sans augm.</th><th>Attente</th></tr>
+      ${f.staff.map(s => `<tr><td>${esc(s.nom)}</td><td class="n">${s.wage.toFixed(2)}</td><td class="n ${s.mot < 45 ? 'neg' : ''}">${Math.round(s.mot)}</td><td class="n">${Math.round(s.fatigue)}</td><td class="n">${s.skill.toFixed(2)}</td><td class="n">${s.wsr} sem.</td><td class="small">${esc(SOUHAITS[s.wish])}</td></tr>`).join('')}</table>
+      <h3 style="margin-top:14px">Prix</h3><p class="small">${pack.prestations.map(p => `${esc(p.nom)} : <b>${eur(f.prices[p.k], 2)}</b> (référence ${eur(p.ref)})`).join('<br>')}</p>
+      <h3>QCM et indices</h3><p class="small">${f.qcm.map(q => `S${q.week} : ${String(q.score).replace('.', ',')}/10 (indice niv. ${q.level})`).join('<br>') || 'Aucun'}</p>${f.hints.map(h => `<p class="small">💡 S${h.week} : ${esc(h.text)}</p>`).join('')}</div>
+      <div><h3>Diagnostics de l'élève et vrai problème</h3><table><tr><th>Sem.</th><th>Élève</th><th>Simulation</th></tr>${f.diag.map(d => `<tr><td>${d.week}</td><td class="small">${esc(d.text || '—')}</td><td class="small">${esc(DIAG_LIB[d.vrai])}</td></tr>`).join('')}</table>
+      <h3 style="margin-top:14px">Résultats</h3><table><tr><th>Sem.</th><th class="n">CA</th><th class="n">Résultat</th><th class="n">Planning</th><th class="n">Non servis</th></tr>${f.results.map(r => `<tr><td>${r.week}</td><td class="n">${eur(r.ca)}</td><td class="n">${eur(r.res)}</td><td class="n">${Math.round(r.load * 100)} %</td><td class="n">${pack.prestations.reduce((s, p) => s + r.lost[p.k], 0)}</td></tr>`).join('')}</table></div></div></div>`;
+  },
+  csv() {
+    const g = this.g; const rows = [['Rang', 'Élève', 'Entreprise', 'Métier', 'Semaine', 'CA', 'Charges', 'Résultat', 'Trésorerie', 'Planning %', 'Non servis', 'Diagnostic élève', 'Vrai problème', 'Notes QCM']];
+    for (const t of g.order) { const f = g.firms[t]; const pack = PACKS[f.pack]; f.results.forEach((r, i) => rows.push([f.rank, f.student, f.nom, pack.court, r.week, r.ca, r.charges, r.res, r.cash, Math.round(r.load * 100), pack.prestations.reduce((s, p) => s + r.lost[p.k], 0), f.diag[i]?.text || '', DIAG_LIB[f.diag[i]?.vrai] || '', f.qcm.map(q => q.score).join(' / ')])); }
+    const txt = '\ufeff' + rows.map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/csv' })); a.download = `partie-${g.code}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  }
+};
+
+/* =============== ÉCRAN PROJETÉ =============== */
+const Screen = {
+  pub: null, lastWeek: null, revealing: false,
+  start() {
+    this.bc = new BroadcastChannel('eco-screen');
+    this.bc.onmessage = e => { if (e.data?.t === 'pub') this.onPub(e.data); };
+    ROOT.innerHTML = `<div class="screen"><h1>En attente de la partie…</h1><p>Ouvrez cet écran depuis l'espace enseignant (même navigateur).</p></div>`;
+    this.bc.postMessage({ t: 'screenHello' });
+    clearInterval(this.tick); this.tick = setInterval(() => { const el = $('#stime'); if (el && this.pub?.deadline) el.textContent = fmtTime((this.pub.deadline - Date.now()) / 1000); }, 500);
+  },
+  onPub({ pub, url, reveal }) {
+    const prev = this.pub; this.pub = pub; this.url = url;
+    if (reveal && prev) { this.reveal(prev, pub); return; }
+    if (!this.revealing) this.render();
+  },
+  render() {
+    const p = this.pub; if (!p) return;
+    const firms = p.board;
+    if (p.phase === 'lobby') {
+      ROOT.innerHTML = `<div class="screen"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1>Rejoignez la partie !</h1><div class="url">${esc(this.url)}</div></div><div class="scode">${esc(p.code)}</div></div>
+        <h2 style="font-size:32px">${firms.length} entreprise${firms.length > 1 ? 's' : ''} créée${firms.length > 1 ? 's' : ''}</h2>
+        <div class="chips">${firms.map(f => `<div class="chip" style="background:${PACKS[f.pack].couleur}">${esc(f.nom)}</div>`).join('')}</div></div>`;
+      return;
+    }
+    if (p.phase === 'end') return this.podium();
+    const nVal = firms.filter(f => f.validated).length;
+    ROOT.innerHTML = `<div class="screen"><div class="row" style="justify-content:space-between"><div><div style="font-size:28px;font-weight:700;opacity:.8">Semaine</div><div style="font-size:80px;font-weight:900;line-height:1">${p.week}<span style="opacity:.5">/${p.weeks}</span></div></div>
+      <div style="text-align:center"><div class="bigtime" id="stime">–</div><div style="font-size:26px;font-weight:700">${nVal} / ${firms.length} ont validé</div></div><div class="scode" style="font-size:60px">${esc(p.code)}</div></div>
+      ${(p.nextEvents || []).map(n => `<div class="ticker">📰 ${esc(n)}</div>`).join('')}
+      <div class="sgrid">${firms.map(f => `<div class="sfirm ${f.validated ? 'ok' : ''}"><span>${esc(f.nom)}</span><span>${f.validated ? '✓' : '…'}</span></div>`).join('')}</div>
+      ${firms.some(f => f.rank) ? this.lbHtml(firms, 'rank', 6) : ''}</div>`;
+  },
+  lbHtml(firms, key, max) {
+    const list = firms.filter(f => f[key]).sort((a, b) => a[key] - b[key]).slice(0, max);
+    return `<div><h2 style="font-size:30px">Classement (rentabilité)</h2><div class="lb" style="height:${list.length * 64}px">${list.map((f, i) => this.lbRow(f, i, firms)).join('')}</div></div>`;
+  },
+  lbRow(f, i, all) {
+    const mx = Math.max(1, ...all.map(x => Math.abs(x.rent)));
+    const mv = f.prevRank ? f.prevRank - f.rank : 0;
+    return `<div class="lbrow" data-t="${f.t}" style="top:${i * 64}px"><div class="rk">${f.rank}</div><div class="barw"><div class="barf" style="width:${Math.max(4, Math.abs(f.rent) / mx * 100)}%;background:${f.rent >= 0 ? PACKS[f.pack].couleur : '#c92a2a'}"></div><span>${esc(f.nom)}</span></div>
+      <div class="v">${pct(f.rent)}</div><div class="v" style="font-size:18px;opacity:.8">${eur(f.res)}</div><div class="mv ${mv > 0 ? 'up' : mv < 0 ? 'down' : ''}">${mv > 0 ? '▲' + mv : mv < 0 ? '▼' + (-mv) : '='}</div></div>`;
+  },
+  reveal(prev, pub) {
+    this.revealing = true;
+    const all = pub.board.slice().sort((a, b) => a.rank - b.rank);
+    const max = Math.min(all.length, 10);
+    const show = all.slice(0, max);
+    // positions de départ = ancien rang
+    const startPos = f => { const r = f.prevRank || f.rank; return Math.min(r - 1, max); };
+    const W = pub.phase === 'end' ? pub.weeks : pub.week - 1;
+    ROOT.innerHTML = `<div class="screen"><h1>Résultats de la semaine ${W}</h1><div class="lb" style="height:${max * 64}px">${show.map(f => this.lbRow({ ...f, rank: f.prevRank || f.rank }, startPos(f), all)).join('')}</div></div>`;
+    const rows = [...document.querySelectorAll('.lbrow')];
+    rows.forEach(r => { const b = r.querySelector('.barf'); b.dataset.w = b.style.width; b.style.width = '0%'; });
+    setTimeout(() => {
+      rows.forEach(r => { const b = r.querySelector('.barf'); b.style.width = b.dataset.w; });
+      setTimeout(() => {
+        rows.forEach(r => { const f = show.find(x => x.t === r.dataset.t); const i = show.indexOf(f); r.style.top = i * 64 + 'px'; r.querySelector('.rk').textContent = f.rank; const mv = f.prevRank ? f.prevRank - f.rank : 0; const m = r.querySelector('.mv'); m.className = 'mv ' + (mv > 0 ? 'up' : mv < 0 ? 'down' : ''); m.textContent = mv > 0 ? '▲' + mv : mv < 0 ? '▼' + (-mv) : '='; });
+        setTimeout(() => { this.revealing = false; this.render(); }, pub.phase === 'end' ? 4000 : 9000);
+      }, 1600);
+    }, 350);
+  },
+  podium() {
+    const all = this.pub.board.slice().sort((a, b) => a.rank - b.rank);
+    const top = [all[1], all[0], all[2]];
+    const h = [220, 300, 160];
+    ROOT.innerHTML = `<div class="screen"><h1 style="text-align:center">Podium final</h1><div class="podium">${top.map((f, i) => f ? `<div class="pod"><div style="margin-bottom:10px">${esc(f.nom)}<div style="font-size:18px;opacity:.8">${esc(f.student)} · ${pct(f.rent)}</div></div><div class="blk" style="height:${h[i]}px;background:${['#ced4da', '#ffd43b', '#e8a26a'][i]};animation-delay:${[0.6, 1.2, 0][i]}s">${f.rank}</div></div>` : '<div class="pod"></div>').join('')}</div>
+      ${all.length > 3 ? this.lbHtml(all.slice(3), 'rank', 7).replace('Classement (rentabilité)', 'Suite du classement') : ''}</div>`;
+  }
+};
+
+addEventListener('hashchange', () => { if (location.hash === '#prof' && Prof.g) return Prof.renderGame(); route(); });
+route();
+}

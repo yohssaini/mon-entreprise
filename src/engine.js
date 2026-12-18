@@ -1,0 +1,448 @@
+/* ===================== MOTEUR DE SIMULATION ===================== */
+if (typeof module !== 'undefined' && typeof PACKS === 'undefined') {
+  Object.assign(globalThis, require('./data.js'));
+}
+const ENG = (() => {
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const r2 = x => Math.round(x * 100) / 100;
+  function rng(seed) {
+    let a = (seed ^ 0x9E3779B9) >>> 0; a = Math.imul(a ^ a >>> 16, 0x45d9f3b) >>> 0; a = Math.imul(a ^ a >>> 16, 0x45d9f3b) >>> 0;
+    return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  }
+  const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
+  const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+  const GAMME = { eco: { cout: 0.7, q: 0.88, attr: 0.98, nom: 'Économique' }, std: { cout: 1, q: 1, attr: 1, nom: 'Standard' }, prem: { cout: 1.45, q: 1.12, attr: 1.04, nom: 'Premium' } };
+  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60;
+
+  function newGame(opts) {
+    const seed = opts.seed ?? Math.floor(Math.random() * 1e9);
+    const r = rng(seed);
+    const sc = pick(r, SCENARIOS);
+    const weeks = opts.weeks || 8;
+    const dem = 0.92 + r() * 0.16;
+    // 2 évènements automatiques tirés au hasard
+    const pool = ['fete', 'fournisseur', 'lowcost', 'smic', 'greve', 'presse', 'maladie'];
+    const auto = [];
+    const wk = [3 + Math.floor(r() * 2), 5 + Math.floor(r() * 2)];
+    for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
+    return {
+      v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
+      options: { aideCout: !!opts.aideCout, qcm: opts.qcm !== false, duree: opts.duree || 240 },
+      scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
+      events: auto, mods: { cout: 1, lowcost: false, smic: 1 }, news: [],
+      firms: {}, order: [], history: [], deadline: null
+    };
+  }
+
+  function mkStaff(r, pack, i, wsr) {
+    return {
+      id: 's' + Math.floor(r() * 1e9).toString(36), nom: pick(r, PRENOMS),
+      wage: pack.salaire, skill: r2(0.92 + r() * 0.16), mot: Math.round(66 + r() * 10), boost: 0, fatigue: 10,
+      wsr: wsr ?? (5 + Math.floor(r() * 5)), wish: pick(r, ['salaire', 'salaire', 'salaire', 'formation', 'reconnaissance', 'horaires']),
+      raises: [], newbie: 0, low: 0, since: 0
+    };
+  }
+
+  function addFirm(g, token, student, nomEnt, packId) {
+    const pack = PACKS[packId];
+    const r = rng(g.seed ^ hash(token));
+    const staff = []; const used = new Set();
+    for (let i = 0; i < pack.nbSal; i++) { let s; do { s = mkStaff(r, pack, i); } while (used.has(s.nom)); used.add(s.nom); staff.push(s); }
+    const prices = {}; pack.prestations.forEach(p => prices[p.k] = p.ref);
+    g.firms[token] = {
+      token, student: String(student).slice(0, 30), nom: String(nomEnt).slice(0, 40), pack: packId,
+      cash: pack.tresor, rep: 52, pub: 0, prices, gamme: 'std', horaires: 'normal', ot: 0,
+      staff, candidates: [], cum: { ca: 0, res: 0 }, results: [], diag: [], qcm: [], seenQ: [], hints: [],
+      validated: false, dec: null, rank: null, prevRank: null
+    };
+    g.order.push(token);
+    return g.firms[token];
+  }
+
+  // Coût de revient unitaire (pédagogique) sur la base de la semaine
+  function coutRevient(g, f) {
+    const pack = PACKS[f.pack];
+    const salH = f.staff.reduce((s, x) => s + x.wage, 0) / Math.max(1, f.staff.length);
+    const coutMin = salH * (1 + CHARGES) / 60;
+    const last = f.results[f.results.length - 1];
+    const units = last ? Math.max(1, pack.prestations.reduce((s, p) => s + last.served[p.k], 0)) : pack.prestations.reduce((s, p) => s + p.base, 0);
+    const minTot = last ? pack.prestations.reduce((s, p) => s + last.served[p.k] * p.min, 0) : pack.prestations.reduce((s, p) => s + p.base * p.min, 0);
+    const out = {};
+    for (const p of pack.prestations) {
+      const mat = p.mat * GAMME[f.gamme].cout * g.mods.cout;
+      const mo = coutMin * p.min;
+      const fixe = pack.fixes * (p.min / Math.max(1, minTot));
+      out[p.k] = { mat: r2(mat), mo: r2(mo), fixe: r2(fixe), total: r2(mat + mo + fixe) };
+    }
+    out.coutMin = r2(coutMin);
+    return out;
+  }
+
+  function defaultDec(f) {
+    return { prices: { ...f.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: 0, training: null, pub: 0, gamme: f.gamme, horaires: f.horaires, survey: false, interviews: false, study: false, diag: '' };
+  }
+
+  function sanitizeDec(g, f, d) {
+    const pack = PACKS[f.pack]; const out = defaultDec(f);
+    if (!d || typeof d !== 'object') return out;
+    for (const p of pack.prestations) { const v = Number(d.prices?.[p.k]); if (isFinite(v) && v > 0) out.prices[p.k] = clamp(r2(v), 1, p.ref * 5); }
+    const ids = new Set(f.staff.map(s => s.id));
+    for (const [k, v] of Object.entries(d.raises || {})) if (ids.has(k) && [3, 5, 10].includes(+v)) out.raises[k] = +v;
+    for (const [k, v] of Object.entries(d.primes || {})) if (ids.has(k) && [50, 100, 200].includes(+v)) out.primes[k] = +v;
+    out.fire = (d.fire || []).filter(x => ids.has(x)).slice(0, 3);
+    if (d.hire && f.candidates.some(c => c.id === d.hire)) out.hire = d.hire;
+    out.annonce = !!d.annonce;
+    out.interviews = !!d.interviews;
+    if (!pack.simple) {
+      out.ot = [0, 4, 8].includes(+d.ot) ? +d.ot : 0;
+      if (d.training && ids.has(d.training)) out.training = d.training;
+      out.pub = [0, 100, 250, 500].includes(+d.pub) ? +d.pub : 0;
+      if (GAMME[d.gamme]) out.gamme = d.gamme;
+      if (['normal', 'elargi'].includes(d.horaires)) out.horaires = d.horaires;
+      out.survey = !!d.survey; out.study = !!d.study;
+    } else { out.survey = !!d.survey; }
+    out.diag = String(d.diag || '').slice(0, 300);
+    return out;
+  }
+
+  function activeEvents(g, w) { return g.events.filter(e => e.week === w).map(e => ({ ...EVENEMENTS[e.id], id: e.id })); }
+
+  function simulateWeek(g) {
+    const w = g.week;
+    const evs = activeEvents(g, w);
+    let demMult = 1, sick = false;
+    for (const e of evs) {
+      if (e.demande) demMult *= e.demande;
+      if (e.cout) g.mods.cout = r2(g.mods.cout * e.cout);
+      if (e.lowcost) g.mods.lowcost = true;
+      if (e.smic) g.mods.smic = r2(g.mods.smic * e.smic);
+      if (e.malade) sick = true;
+    }
+    const firms = g.order.map(t => g.firms[t]);
+    const ctx = {};
+    // 1. appliquer décisions
+    for (const f of firms) {
+      const pack = PACKS[f.pack];
+      const r = rng(g.seed + w * 7919 + hash(f.token));
+      const d = f.dec = sanitizeDec(g, f, f.dec);
+      const c = ctx[f.token] = { r, pack, cost: { primes: 0, formation: 0, recrut: 0, indem: 0, pub: d.pub, enquetes: 0 }, msgs: [], fired: [], hired: null, trained: null };
+      f.prices = { ...d.prices }; f.gamme = d.gamme; f.horaires = d.horaires; f.ot = d.ot;
+      // SMIC
+      const minWage = r2(pack.salaire * g.mods.smic);
+      for (const s of f.staff) if (s.wage < minWage) { s.wage = minWage; }
+      // départs
+      for (const id of d.fire) {
+        const s = f.staff.find(x => x.id === id); if (!s) continue;
+        c.cost.indem += s.wage * 35 * 2; c.fired.push(s.nom);
+        f.staff = f.staff.filter(x => x.id !== id);
+        f.staff.forEach(x => x.mot -= 6);
+        c.msgs.push({ t: 'rh', m: `${s.nom} a quitté l'entreprise (indemnité : ${Math.round(s.wage * 70)} €). L'équipe a été marquée par ce départ.` });
+      }
+      // augmentations (effet sur la motivation dans 2 semaines)
+      for (const [id, pct] of Object.entries(d.raises)) {
+        const s = f.staff.find(x => x.id === id); if (!s) continue;
+        s.wage = r2(s.wage * (1 + pct / 100)); s.raises.push({ at: w + 2, pct }); s.wsr = 0;
+        c.msgs.push({ t: 'rh', m: `${s.nom} a été augmenté·e de ${pct} %. ${s.nom} vous remercie.` });
+      }
+      for (const [id, amt] of Object.entries(d.primes)) {
+        const s = f.staff.find(x => x.id === id); if (!s) continue;
+        s.boost += amt / 15 * (s.wish === 'reconnaissance' ? 1.8 : 1); c.cost.primes += amt * (1 + CHARGES);
+      }
+      if (d.training) { const s = f.staff.find(x => x.id === d.training); if (s) { c.trained = s; c.cost.formation = FORMATION; } }
+      // embauche
+      if (d.hire) {
+        const cand = f.candidates.find(x => x.id === d.hire);
+        const s = { id: cand.id, nom: cand.nom, wage: cand.wage, skill: cand._skill, mot: cand._mot, boost: 0, fatigue: 0, wsr: 0, wish: cand._wish, raises: [], newbie: 1, low: 0, since: 0 };
+        for (const o of f.staff) if (o.wage < s.wage - 0.2) { o.mot -= 5; c.msgs.push({ t: 'rh', m: `${o.nom} a appris que ${s.nom} est mieux payé·e et semble contrarié·e.` }); }
+        f.staff.push(s); c.hired = s;
+        c.msgs.push({ t: 'rh', m: `${s.nom} rejoint l'équipe cette semaine (période d'intégration).` });
+      }
+      f.candidates = [];
+      if (d.annonce) c.cost.recrut += ANNONCE;
+      if (d.survey) c.cost.enquetes += ENQUETE;
+      if (d.study) c.cost.enquetes += ETUDE;
+      // absences
+      const sickIdx = sick && f.staff.length ? Math.floor(r() * f.staff.length) : -1;
+      c.cap = 0; c.present = [];
+      f.staff.forEach((s, i) => {
+        const effMot = clamp(s.mot + s.boost, 0, 110);
+        let hours = 35 + d.ot;
+        if (c.trained === s) hours -= 7;
+        if (d.interviews) hours -= 1;
+        const pSick = w === 1 ? 0 : 0.012 + (effMot < 35 ? 0.08 : 0) + s.fatigue / 900;
+        s.absent = (i === sickIdx) || r() < pSick;
+        if (s.absent) { hours = Math.max(0, hours - 21); c.msgs.push({ t: 'rh', m: `${s.nom} a été absent·e 3 jours cette semaine (arrêt maladie).` }); }
+        const prod = s.skill * (0.6 + 0.006 * effMot) * (s.newbie > 0 ? 0.5 : 1) * (1 - s.fatigue / 250);
+        s._prod = prod; s._hours = hours;
+        c.cap += hours * 60 * prod;
+        c.present.push(s);
+      });
+    }
+    // 2. demande par métier
+    for (const pid of new Set(firms.map(f => f.pack))) {
+      const pack = PACKS[pid];
+      const group = firms.filter(f => f.pack === pid);
+      const n = group.length + 2;
+      const curve = g.scenario.courbe[Math.min(w - 1, g.scenario.courbe.length - 1)];
+      const e = g.scenario.sens;
+      for (const p of pack.prestations) {
+        const vPrice = p.ref * (g.mods.lowcost ? 0.8 : 1) * (1 + 0.01 * (w - 1));
+        const ratios = group.map(f => f.prices[p.k] / p.ref).concat([vPrice / p.ref, p.ref * (1 + 0.01 * (w - 1)) / p.ref]);
+        const avgRatio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+        const total = n * p.base * curve * g.scenario.dem * demMult * Math.pow(avgRatio, -0.6);
+        const attr = group.map(f => {
+          const pr = f.prices[p.k] / p.ref;
+          const pubF = 1 + 0.3 * (1 - Math.exp(-f.pub / 350));
+          return Math.pow(pr, -e) * (0.5 + f.rep / 100) * pubF * (f.horaires === 'elargi' ? 1.08 : 1) * GAMME[f.gamme].attr;
+        });
+        const vAttr = [Math.pow(vPrice / p.ref, -e) * 1.0 * (g.mods.lowcost ? 0.92 : 1), Math.pow(1 + 0.01 * (w - 1), -e) * 1.02];
+        const sum = attr.reduce((a, b) => a + b, 0) + vAttr[0] + vAttr[1];
+        group.forEach((f, i) => {
+          const c = ctx[f.token]; c.dem = c.dem || {};
+          c.dem[p.k] = total * attr[i] / sum * (0.95 + c.r() * 0.1);
+        });
+        g._mkt = g._mkt || {}; g._mkt[p.k] = r2((group.reduce((s, f) => s + f.prices[p.k], 0) + vPrice + p.ref * (1 + 0.01 * (w - 1))) / n);
+      }
+    }
+    // 3. production, finances, mises à jour
+    for (const f of firms) {
+      const c = ctx[f.token], pack = c.pack, d = f.dec, r = c.r;
+      const demMin = pack.prestations.reduce((s, p) => s + c.dem[p.k] * p.min, 0);
+      const load = c.cap > 0 ? demMin / c.cap : 9;
+      const frac = Math.min(1, 1 / Math.max(load, 1e-9));
+      const served = {}, lost = {}, dem = {};
+      let ca = 0, achats = 0, totServed = 0, totLost = 0;
+      for (const p of pack.prestations) {
+        dem[p.k] = Math.round(c.dem[p.k]);
+        served[p.k] = Math.floor(c.dem[p.k] * frac);
+        lost[p.k] = Math.max(0, dem[p.k] - served[p.k]);
+        ca += served[p.k] * f.prices[p.k];
+        achats += served[p.k] * p.mat * GAMME[f.gamme].cout * g.mods.cout;
+        totServed += served[p.k]; totLost += lost[p.k];
+      }
+      const lostRatio = totLost / Math.max(1, totServed + totLost);
+      let salaires = 0;
+      for (const s of f.staff) salaires += s.wage * (35 + d.ot * 1.25);
+      const cotis = salaires * CHARGES;
+      const bank = f.cash < 0 ? -f.cash * 0.03 : 0;
+      const ch = { salaires: r2(salaires), cotis: r2(cotis), achats: r2(achats), fixes: pack.fixes, pub: c.cost.pub, primes: r2(c.cost.primes), formation: c.cost.formation, recrut: c.cost.recrut, indem: r2(c.cost.indem), enquetes: c.cost.enquetes, banque: r2(bank) };
+      const charges = Object.values(ch).reduce((a, b) => a + b, 0);
+      const res = ca - charges;
+      f.cash = r2(f.cash + res);
+      f.cum.ca += ca; f.cum.res += res;
+      // qualité, satisfaction, réputation
+      const pres = c.present.length ? c.present : f.staff;
+      const avgMot = pres.length ? pres.reduce((s, x) => s + clamp(x.mot + x.boost, 0, 110), 0) / pres.length : 0;
+      const avgFat = pres.length ? pres.reduce((s, x) => s + x.fatigue, 0) / pres.length : 0;
+      const staffQ = pres.length ? pres.reduce((s, x) => s + x.skill * (0.75 + 0.25 * clamp(x.mot + x.boost, 0, 110) / 70), 0) / pres.length : 0.7;
+      const quality = staffQ * GAMME[f.gamme].q - avgFat / 300;
+      const pr = pack.prestations.reduce((s, p) => s + f.prices[p.k] / (g._mkt[p.k] || p.ref), 0) / pack.prestations.length;
+      const rush = load > 0.95 ? 5 : 0;
+      const sat = clamp(50 + 70 * (quality - 1) - 25 * (pr - 1) - 35 * lostRatio + 0.25 * (avgMot - 60) - rush + (f.horaires === 'elargi' ? 3 : 0) + (r() - 0.5) * 6, 0, 100);
+      const repBefore = f.rep;
+      f.rep = r2(clamp(f.rep + 0.3 * (sat - f.rep), 0, 100));
+      // motivation & fatigue
+      const resign = [];
+      const signals = [];
+      for (const s of f.staff) {
+        let dm = -Math.min(5, 0.5 * s.wsr);
+        if (s.wage < pack.salaire * g.mods.smic * 1.04) dm -= 1;
+        if (load > 1.0) dm -= Math.min(6, 12 * (load - 1));
+        if (load < 0.6) dm -= 2;
+        dm -= 0.5 * d.ot * (s.wish === 'horaires' ? 2 : 1);
+        if (f.horaires === 'elargi') dm -= (s.wish === 'horaires' ? 3 : 1);
+        for (const ra of s.raises) if (ra.at === w) dm += ra.pct * 2.4 * (s.wish === 'salaire' ? 1.4 : 1);
+        if (c.trained === s) { dm += 6 * (s.wish === 'formation' ? 2 : 1); s.skill = r2(Math.min(1.4, s.skill + 0.08)); }
+        if (avgMot > 65 && load > 0.7 && load <= 1) dm += 1;
+        dm += (r() - 0.5) * 3;
+        s.mot = r2(clamp(s.mot + dm, 0, 100));
+        s.boost = r2(s.boost * 0.4);
+        s.fatigue = r2(clamp(s.fatigue + (load > 0.95 ? 25 * (Math.min(load, 1.6) - 0.95) : -8) + d.ot * 1.5, 0, 100));
+        s.wsr += 1; s.since += 1;
+        if (s.newbie > 0) s.newbie -= 1;
+        s.low = s.mot < 30 ? s.low + 1 : 0;
+        if ((s.low >= 2 && r() < 0.35) || (s.mot < 15 && r() < 0.5)) resign.push(s);
+        // signaux faibles
+        const eff = s.mot + s.boost;
+        if (!s.absent) {
+          if (eff < 45 && r() < 0.75) signals.push(pick(r, SIGNAUX.demotive).replace('{n}', s.nom));
+          else if (s.fatigue > 45 && r() < 0.7) signals.push(pick(r, SIGNAUX.fatigue).replace('{n}', s.nom));
+          else if (eff > 72 && r() < 0.35) signals.push(pick(r, SIGNAUX.motive).replace('{n}', s.nom));
+          if (c.hired === s) signals.push(SIGNAUX.nouveau[0].replace('{n}', s.nom));
+        }
+      }
+      for (const s of resign) {
+        f.staff = f.staff.filter(x => x !== s);
+        c.msgs.push({ t: 'alerte', m: `${s.nom} a posé sa démission et quitte l'entreprise dès maintenant.` });
+        f.staff.forEach(x => x.mot -= 2);
+      }
+      f.pub = r2(f.pub * 0.5 + d.pub);
+      // avis clients
+      const pool = [];
+      if (lostRatio > 0.05) pool.push('attente', 'attente');
+      if (pr > 1.12) pool.push('prix', 'prix');
+      if (pr < 0.85) pool.push('pasCher');
+      if (quality < 0.95) pool.push('qualite');
+      if (avgMot < 50) pool.push('accueil', 'accueil');
+      if (load > 0.95 && lostRatio <= 0.05) pool.push('rush');
+      if (sat > 55) pool.push('bien', 'bien');
+      if (!pool.length) pool.push('bien');
+      const avis = []; const usedA = new Set();
+      for (let i = 0; i < 3; i++) { const cat = pick(r, pool); const a = pick(r, AVIS[cat]); if (!usedA.has(a)) { usedA.add(a); avis.push(a); } }
+      // infos payantes
+      const info = {};
+      if (d.survey) {
+        const reasons = [];
+        if (pr > 1.1) reasons.push('prix jugés élevés');
+        if (lostRatio > 0.05) reasons.push('difficile d\'obtenir un rendez-vous');
+        if (avgMot < 50) reasons.push('accueil et ambiance');
+        if (quality < 0.95) reasons.push('qualité du travail ou des produits');
+        if (!reasons.length) reasons.push('pas de reproche particulier');
+        info.survey = { note: r2(sat / 10), raisons: reasons.slice(0, 2) };
+      }
+      if (d.interviews) info.interviews = f.staff.map(s => ({ nom: s.nom, humeur: humeur(s.mot + s.boost), souhait: SOUHAITS[s.wish] }));
+      if (d.study) info.study = Object.fromEntries(pack.prestations.map(p => [p.k, g._mkt[p.k]]));
+      // candidats
+      if (d.annonce) f.candidates = mkCandidates(g, f, r);
+      const result = {
+        week: w, dem, served, lost, ca: r2(ca), ch, charges: r2(charges), res: r2(res), cash: f.cash,
+        load: r2(load), cap: Math.round(c.cap), lostRatio: r2(lostRatio), avis, signals, msgs: c.msgs, info,
+        note: r2(Math.round((repBefore / 20) * 2) / 2), staffN: f.staff.length,
+        _true: { mot: r2(avgMot), rep: f.rep, sat: r2(sat), fat: r2(avgFat), quality: r2(quality), pr: r2(pr) }
+      };
+      f.results.push(result);
+      f.diag.push({ week: w, text: d.diag, vrai: diagnose(g, f)[0].id });
+      f.dec = null; f.validated = false;
+    }
+    // classement
+    const ranked = firms.slice().sort((a, b) => rentab(b) - rentab(a) || b.cum.res - a.cum.res);
+    ranked.forEach((f, i) => { f.prevRank = f.rank; f.rank = i + 1; });
+    g.history.push({ week: w, events: evs.map(e => e.id), ranking: ranked.map(f => ({ t: f.token, rent: r2(rentab(f)), res: r2(f.cum.res) })) });
+    g.news = evs.map(e => e.annonce);
+    delete g._mkt;
+    return g;
+  }
+
+  const rentab = f => f.cum.ca > 0 ? f.cum.res / f.cum.ca * 100 : (f.cum.res < 0 ? -100 : 0);
+  const humeur = m => m >= 70 ? 'Motivé·e' : m >= 50 ? 'Correct·e' : m >= 32 ? 'Démotivé·e' : 'Prêt·e à partir';
+
+  function mkCandidates(g, f, r) {
+    const pack = PACKS[f.pack]; const out = [];
+    const taken = new Set(f.staff.map(s => s.nom));
+    const comments = [
+      ['Très souriant·e, a posé beaucoup de questions sur l\'équipe.', 0.06, 8], ['Réponses courtes, semble pressé·e d\'en finir.', -0.04, -8],
+      ['A apporté un book de ses réalisations.', 0.05, 4], ['Arrivé·e en retard à l\'entretien.', -0.03, -6],
+      ['Parle surtout du salaire et des horaires.', 0, -3], ['Très calme, un peu réservé·e.', 0.02, 2], ['Excellentes références de son ancien employeur.', 0.07, 5]
+    ];
+    for (let i = 0; i < 3; i++) {
+      let nom; do { nom = pick(r, PRENOMS); } while (taken.has(nom)); taken.add(nom);
+      const exp = pick(r, [0, 1, 2, 4, 7, 10]);
+      const cm = pick(r, comments);
+      const skill = r2(clamp(0.82 + exp * 0.025 + cm[1] + (r() - 0.5) * 0.18, 0.7, 1.35));
+      out.push({
+        id: 'c' + Math.floor(r() * 1e9).toString(36), nom: nom + ' ' + pick(r, NOMS),
+        exp, diplome: exp >= 4 ? pick(r, ['BP', 'Bac pro', 'BTS']) : pick(r, ['CAP', 'Bac pro', 'CAP']),
+        wage: r2(pack.salaire * g.mods.smic * (1 + exp * 0.025 + r() * 0.04)), comment: cm[0],
+        _skill: skill, _mot: Math.round(clamp(68 + cm[2] + (r() - 0.5) * 14, 40, 90)), _wish: pick(r, ['salaire', 'salaire', 'formation', 'reconnaissance', 'horaires'])
+      });
+    }
+    return out;
+  }
+
+  // Vrai diagnostic (pour l'enseignant et les indices)
+  function diagnose(g, f) {
+    const last = f.results[f.results.length - 1];
+    const sc = [];
+    const mot = f.staff.length ? f.staff.reduce((s, x) => s + x.mot, 0) / f.staff.length : 0;
+    const wsr = f.staff.length ? f.staff.reduce((s, x) => s + x.wsr, 0) / f.staff.length : 0;
+    const fat = f.staff.length ? f.staff.reduce((s, x) => s + x.fatigue, 0) / f.staff.length : 0;
+    if (mot < 52) sc.push({ id: 'motivation', s: (52 - mot) * 2.2 + (wsr >= 5 ? 12 : 0) });
+    if (last) {
+      if (last.load > 1.03) sc.push({ id: mot >= 50 ? 'capacite' : 'motivation', s: (last.load - 1) * 180 });
+      if (last.load > 1.03 && mot >= 50) sc.push({ id: 'capacite', s: (last.load - 1) * 200 + 5 });
+      if (f.ot >= 4 && fat > 35) sc.push({ id: 'surcharge', s: 20 + fat / 2 });
+      const cr = coutRevient(g, f);
+      const pack = PACKS[f.pack];
+      const under = pack.prestations.filter(p => f.prices[p.k] < cr[p.k].total);
+      if (under.length) sc.push({ id: 'prixBas', s: 35 + 15 * under.length });
+      if (last._true.pr > 1.12 && last.load < 0.9) sc.push({ id: 'prixHaut', s: (last._true.pr - 1) * 220 });
+      if (last.load < 0.68) sc.push({ id: 'sousEffectif', s: (0.72 - last.load) * 200 });
+      if (f.rep < 42) sc.push({ id: 'qualite', s: (45 - f.rep) * 2 + (f.gamme === 'eco' ? 15 : 0) });
+    }
+    if (f.cash < 0) sc.push({ id: 'tresorerie', s: 30 + Math.min(40, -f.cash / 100) });
+    sc.sort((a, b) => b.s - a.s);
+    return sc.length ? sc : [{ id: 'ok', s: 0 }];
+  }
+
+  /* ---------- QCM ---------- */
+  function genCalc(r) {
+    const gens = [
+      () => { const ht = pick(r, [20, 25, 30, 40, 50, 60]); const ttc = r2(ht * 1.2); return [`Une prestation coûte ${ht} € HT. Avec une TVA à 20 %, son prix TTC est :`, `${ttc} €`, [`${r2(ht * 0.8)} €`, `${ht + 20} €`, `${r2(ht * 1.02)} €`, `${r2(ht * 2)} €`]]; },
+      () => { const mat = pick(r, [3, 4, 5, 6, 8]); const mo = pick(r, [10, 12, 15, 18]); const fx = pick(r, [4, 5, 6, 7]); const t = mat + mo + fx; return [`Produits : ${mat} €, main-d'œuvre : ${mo} €, part des frais fixes : ${fx} €. Le coût de revient est :`, `${t} €`, [`${mat + mo} €`, `${mo + fx} €`, `${t + mat} €`, `${mat * mo} €`]]; },
+      () => { const pv = pick(r, [30, 35, 40, 45, 55]); const cr = pick(r, [18, 22, 25, 28]); return [`Prix de vente HT : ${pv} €. Coût de revient : ${cr} €. Le résultat par prestation est :`, `${pv - cr} €`, [`${pv + cr} €`, `${cr - pv} €`, `${r2(pv / cr)} €`, `${pv} €`]]; },
+      () => { const h = pick(r, [12, 12.5, 13, 14]); const b = r2(h * 35); return [`Un salarié payé ${h} € brut de l'heure travaille 35 h. Son salaire brut de la semaine est :`, `${b} €`, [`${r2(h * 39)} €`, `${r2(b * 0.78)} €`, `${r2(h * 7)} €`, `${r2(b * 1.3)} €`]]; },
+      () => { const b = pick(r, [400, 450, 500, 600]); return [`Salaire brut : ${b} €. Les charges patronales représentent 30 % du brut. Le coût total employeur est :`, `${r2(b * 1.3)} €`, [`${r2(b * 0.7)} €`, `${b + 30} €`, `${b} €`, `${r2(b * 0.3)} €`]]; },
+      () => { const ca = pick(r, [2000, 2500, 3000, 4000]); const res = pick(r, [200, 300, 400, 500]); const t = r2(res / ca * 100); return [`Chiffre d'affaires : ${ca} €, résultat : ${res} €. Le taux de rentabilité (marge nette) est :`, `${t} %`, [`${r2(ca / res)} %`, `${r2(t * 2)} %`, `${r2(100 - t)} %`, `${res / 10} %`]]; },
+      () => { const n = pick(r, [60, 70, 80, 90]); const p = pick(r, [25, 30, 32, 40]); return [`${n} clients payent chacun ${p} € HT. Le chiffre d'affaires est :`, `${n * p} €`, [`${n + p} €`, `${n * p / 2} €`, `${n * p * 1.2} €`, `${p * 10} €`]]; },
+      () => { const fx = pick(r, [300, 400, 500, 600]); const m = pick(r, [10, 15, 20, 25]); const s = Math.ceil(fx / m); return [`Charges fixes : ${fx} € par semaine. Chaque client rapporte ${m} € de marge sur coûts variables. Combien de clients faut-il au minimum pour ne pas perdre d'argent ?`, `${s}`, [`${fx}`, `${Math.round(s / 2)}`, `${fx * m}`, `${s * 3}`]]; },
+      () => { const p = pick(r, [20, 30, 40, 50]); const pc = pick(r, [5, 10, 20]); return [`Un prix de ${p} € augmente de ${pc} %. Le nouveau prix est :`, `${r2(p * (1 + pc / 100))} €`, [`${p + pc} €`, `${r2(p * (1 - pc / 100))} €`, `${r2(p * pc / 100)} €`, `${p * 2} €`]]; },
+      () => { const c = pick(r, [4, 5, 6]); const cap = pick(r, [80, 90, 100]); const d = cap + pick(r, [10, 15, 20, 30]); return [`Une équipe peut servir ${cap} clients par semaine. ${d} clients se présentent. Combien repartent sans être servis ?`, `${d - cap}`, [`${d}`, `${cap}`, `0`, `${d + cap}`]]; }
+    ];
+    return pick(r, gens)();
+  }
+  function makeQcm(g, f, seedExtra) {
+    const r = rng(g.seed ^ hash(f.token + ':' + seedExtra + ':' + f.qcm.length));
+    const bank = QCM.map((q, i) => ({ id: 'g' + i, q })).concat((QCM_FILIERE[f.pack] || []).map((q, i) => ({ id: f.pack + i, q })));
+    let avail = bank.filter(b => !f.seenQ.includes(b.id));
+    if (avail.length < 6) { f.seenQ = []; avail = bank; }
+    const chosen = [];
+    while (chosen.length < 6) { const i = Math.floor(r() * avail.length); chosen.push(avail.splice(i, 1)[0]); }
+    const qs = chosen.map(b => { f.seenQ.push(b.id); const [q, ok, ...bad] = b.q; return { q, ok, bad }; });
+    const usedCalc = new Set();
+    while (qs.length < 10) { const [q, ok, bad] = genCalc(r); if (usedCalc.has(q.slice(0, 25))) continue; usedCalc.add(q.slice(0, 25)); qs.push({ q, ok, bad }); }
+    // mélange questions + réponses
+    for (let i = qs.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [qs[i], qs[j]] = [qs[j], qs[i]]; }
+    return qs.map(x => { const opts = [x.ok, ...x.bad.slice(0, 4)]; for (let i = opts.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [opts[i], opts[j]] = [opts[j], opts[i]]; } return { q: x.q, opts, ok: opts.indexOf(x.ok) }; });
+  }
+  function gradeQcm(qs, answers) {
+    let score = 0;
+    qs.forEach((q, i) => { const a = answers[i]; if (a === null || a === undefined || a === -1) return; score += (a === q.ok) ? 1 : -0.5; });
+    return Math.max(0, score);
+  }
+  function hintFor(g, f, score) {
+    if (score < 6) return null;
+    const lvl = score >= 10 ? 2 : score >= 8 ? 1 : 0;
+    const d = diagnose(g, f)[0].id;
+    const r = rng(g.seed ^ hash(f.token + 'h' + f.qcm.length + g.week));
+    const variants = INDICES[d][lvl];
+    const used = f.hints.map(h => h.text);
+    const fresh = variants.filter(v => !used.includes(v));
+    return { level: lvl + 1, text: pick(r, fresh.length ? fresh : variants), cause: d };
+  }
+
+  // Vue élève (sans variables cachées)
+  function studentView(g, f) {
+    const pack = PACKS[f.pack];
+    const strip = res => { if (!res) return null; const { _true, ...rest } = res; return rest; };
+    return {
+      token: f.token, student: f.student, nom: f.nom, pack: f.pack, cash: f.cash, prices: f.prices, gamme: f.gamme, horaires: f.horaires, ot: f.ot,
+      staff: f.staff.map(s => ({ id: s.id, nom: s.nom, wage: s.wage, wsr: s.wsr, since: s.since, newbie: s.newbie > 0 })),
+      candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
+      results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
+      cr: g.options.aideCout || pack.simple ? coutRevient(g, f) : { coutMin: coutRevient(g, f).coutMin },
+      hints: f.hints, qcmDone: f.qcm.map(q => q.week), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
+      dec: f.dec
+    };
+  }
+  function publicView(g) {
+    return {
+      code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, options: { qcm: g.options.qcm, duree: g.options.duree, aideCout: g.options.aideCout },
+      news: g.news, deadline: g.deadline, scenario: g.scenario.nom, nextEvents: g.events.filter(e => e.week === g.week).map(e => EVENEMENTS[e.id].annonce),
+      board: g.order.map(t => { const f = g.firms[t]; return { t, nom: f.nom, student: f.student, pack: f.pack, rank: f.rank, prevRank: f.prevRank, rent: r2(rentab(f)), res: r2(f.cum.res), cash: f.cash, validated: f.validated, ca: f.results.length ? f.results[f.results.length - 1].ca : 0 }; })
+    };
+  }
+  const qcmOpen = g => g.options.qcm && g.phase === 'decide' && (g.week === 4 || g.week === 7 || (g.weeks < 8 && g.week === 3));
+
+  return { newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+})();
+if (typeof module !== 'undefined') module.exports = ENG;
