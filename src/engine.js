@@ -11,7 +11,7 @@ const ENG = (() => {
   }
   const pick = (r, arr) => arr[Math.floor(r() * arr.length)];
   const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-  const GAMME = { eco: { cout: 0.7, q: 0.88, attr: 0.98, nom: 'Économique' }, std: { cout: 1, q: 1, attr: 1, nom: 'Standard' }, prem: { cout: 1.45, q: 1.12, attr: 1.04, nom: 'Premium' } };
+  const GAMME = { eco: { cout: 0.7, q: 0.88, attr: 0.98, t: 0.8, nom: 'Économique' }, std: { cout: 1, q: 1, attr: 1, t: 1, nom: 'Standard' }, prem: { cout: 1.45, q: 1.12, attr: 1.04, t: 1.1, nom: 'Premium' } };
   const STOCKP = ['coiffure', 'esthetique', 'prothese'], PORT = 25;
   // paramètres du métier, avec les réglages éventuels de l'enseignant
   function PK(g, id) {
@@ -24,11 +24,23 @@ const ENG = (() => {
   const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60, PSY = 90, SEGETUDE = 70;
   // Segments de clientèle (métiers non simplifiés) : sensibilité au prix et préférence de gamme
   const SEGS = {
-    eco: { nom: 'Petit budget', eM: 1.45, fit: { eco: 1.3, std: 1, prem: 0.55 }, repW: 0.7, attente: 'des prix bas, une prestation simple et rapide', px: 0.8 },
-    std: { nom: 'Clientèle classique', eM: 1, fit: { eco: 0.85, std: 1, prem: 1.05 }, repW: 1, attente: 'un bon rapport qualité-prix', px: 1 },
+    eco: { nom: 'Petit budget', eM: 1.45, fit: { eco: 1.5, std: 1, prem: 0.5 }, repW: 0.7, attente: 'des prix bas, une prestation simple et rapide', px: 0.8 },
+    std: { nom: 'Clientèle classique', eM: 1, fit: { eco: 0.95, std: 1, prem: 0.85 }, repW: 1, attente: 'un bon rapport qualité-prix', px: 1 },
     prem: { nom: 'Clientèle exigeante', eM: 0.4, fit: { eco: 0.3, std: 0.7, prem: 1.8 }, repW: 1.5, attente: 'des produits haut de gamme, un accueil soigné, une équipe motivée ; le prix compte peu', px: 1.4 }
   };
   const segsOf = g => g.segs || { eco: 0.3, std: 0.5, prem: 0.2 };
+  const openOf = g => g.segOpen || { one: 0.5, two: 0.35, all: 0.15 };
+  const NEIGH = { eco: ['std'], std: ['eco', 'prem'], prem: ['std'] };
+  // groupes de clients : segment d'origine + gammes qu'ils acceptent (1, 2 ou 3)
+  function segGroups(g) {
+    const sg = segsOf(g), op = openOf(g), out = [];
+    for (const [sid, share] of Object.entries(sg)) {
+      out.push([sid, share * op.one, [sid]]);
+      for (const nb of NEIGH[sid]) out.push([sid, share * op.two / NEIGH[sid].length, [sid, nb]]);
+      out.push([sid, share * op.all, ['eco', 'std', 'prem']]);
+    }
+    return out;
+  }
 
   function newGame(opts) {
     const seed = opts.seed ?? Math.floor(Math.random() * 1e9);
@@ -45,6 +57,7 @@ const ENG = (() => {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
       custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, duree: opts.duree || 480, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
+      segOpen: (() => { const one = r2(0.4 + r() * 0.2), two = r2(0.25 + r() * 0.15); return { one, two, all: r2(Math.max(0.05, 1 - one - two)) }; })(),
       segs: (() => { const e = r2(0.22 + r() * 0.18), pm = r2(0.14 + r() * 0.16); return { eco: e, prem: pm, std: r2(1 - e - pm) }; })(),
       events: auto, mods: { cout: 1, lowcost: false, smic: 1 }, news: [],
       firms: {}, order: [], history: [], deadline: null
@@ -109,7 +122,7 @@ const ENG = (() => {
     const out = {};
     for (const p of pack.prestations) {
       const mat = p.mat * GAMME[f.gamme].cout * g.mods.cout;
-      const mo = coutMin * p.min;
+      const tg = pack.simple ? 1 : GAMME[f.gamme].t; const mo = coutMin * p.min * tg;
       const fixe = pack.fixes * (p.min / Math.max(1, minTot));
       out[p.k] = { mat: r2(mat), mo: r2(mo), fixe: r2(fixe), total: r2(mat + mo + fixe) };
     }
@@ -274,19 +287,19 @@ const ENG = (() => {
         const ratios = group.map(f => f.prices[p.k] / p.ref).concat([vPrice / p.ref, p.ref * (1 + 0.01 * (w - 1)) / p.ref]);
         const avgRatio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
         const total = n * p.base * curve * g.scenario.dem * demMult * Math.pow(avgRatio, -0.6);
-        const segList = pack.simple ? [['std', 1]] : Object.entries(segsOf(g));
+        const segList = pack.simple ? [['std', 1, ['std']]] : segGroups(g);
         const vRatio = [vPrice / p.ref, 1 + 0.01 * (w - 1)];
-        for (const [sid, share] of segList) {
+        for (const [sid, share, acc] of segList) {
           const S = SEGS[sid], es = e * S.eM;
           const attr = group.map(f => {
             const pr = f.prices[p.k] / p.ref;
             const pubF = 1 + 0.3 * (1 - Math.exp(-f.pub / 350));
-            const fit = pack.simple ? GAMME[f.gamme].attr : S.fit[f.gamme];
+            const fit = pack.simple ? GAMME[f.gamme].attr : Math.max(...acc.map(a => SEGS[a].fit[f.gamme] * (a === sid ? 1 : 0.9)));
             const repF = Math.pow(0.5 + f.rep / 100, S.repW);
             const cheapPenalty = sid === 'prem' && pr < 0.85 ? 0.75 : 1;
             return Math.pow(pr, -es) * repF * pubF * (f.horaires === 'elargi' ? 1.08 : 1) * fit * cheapPenalty;
           });
-          const vAttr = [Math.pow(vRatio[0], -es) * (g.mods.lowcost ? 0.92 : 1) * (pack.simple ? 1 : S.fit[g.mods.lowcost ? 'eco' : 'std']), Math.pow(vRatio[1], -es) * 1.02 * (pack.simple ? 1 : S.fit.std)];
+          const vAttr = [Math.pow(vRatio[0], -es) * (g.mods.lowcost ? 0.92 : 1) * (pack.simple ? 1 : Math.max(...acc.map(a => SEGS[a].fit[g.mods.lowcost ? 'eco' : 'std']))), Math.pow(vRatio[1], -es) * 1.02 * (pack.simple ? 1 : Math.max(...acc.map(a => SEGS[a].fit.std)))];
           const sum = attr.reduce((a, b) => a + b, 0) + vAttr[0] + vAttr[1];
           group.forEach((f, i) => {
             const c = ctx[f.token]; c.dem = c.dem || {}; c.seg = c.seg || {};
@@ -301,7 +314,7 @@ const ENG = (() => {
     // 3. production, finances, mises à jour
     for (const f of firms) {
       const c = ctx[f.token], pack = c.pack, d = f.dec, r = c.r;
-      const demMin = pack.prestations.reduce((s, p) => s + c.dem[p.k] * p.min, 0);
+      const tg = pack.simple ? 1 : GAMME[f.gamme].t; const demMin = pack.prestations.reduce((s, p) => s + c.dem[p.k] * p.min * tg, 0);
       const load = c.cap > 0 ? demMin / c.cap : 9;
       const frac = Math.min(1, 1 / Math.max(load, 1e-9));
       const served = {}, lost = {}, dem = {};
@@ -409,7 +422,7 @@ const ENG = (() => {
       }
       if (d.interviews) info.interviews = f.staff.map(s => ({ nom: s.nom, humeur: humeur(s.mot + s.boost), souhait: SOUHAITS[s.wish] }));
       if (d.study) info.study = Object.fromEntries(pack.prestations.map(p => [p.k, g._mkt[p.k]]));
-      if (d.segstudy && !pack.simple) { const sg = segsOf(g); info.segments = Object.entries(SEGS).map(([k, S]) => ({ k, nom: S.nom, part: Math.round(sg[k] * 100), attente: S.attente, prix: Object.fromEntries(pack.prestations.map(p => [p.k, Math.round(p.ref * S.px * 2) / 2])) })); }
+      if (d.segstudy && !pack.simple) { const sg = segsOf(g); const op = openOf(g); info.segOpen = { one: Math.round(op.one * 100), two: Math.round(op.two * 100), all: Math.round(op.all * 100) }; info.segments = Object.entries(SEGS).map(([k, S]) => ({ k, nom: S.nom, part: Math.round(sg[k] * 100), attente: S.attente, prix: Object.fromEntries(pack.prestations.map(p => [p.k, Math.round(p.ref * S.px * 2) / 2])) })); }
       if (d.survey && !pack.simple && c.seg) { const tot = Object.values(c.seg).reduce((a, b) => a + b, 0) || 1; info.survey.mix = Object.entries(SEGS).map(([k, S]) => ({ nom: S.nom, part: Math.round((c.seg[k] || 0) / tot * 100) })); }
       if (d.psy) info.psy = Object.fromEntries(pack.prestations.map(p => { const c0 = p.ref * (1 + 0.01 * w) * (0.97 + r() * 0.06); const hi = g.scenario.sens >= 2.8 ? 1.12 : 1.22; return [p.k, { bas: r2(Math.round(c0 * 0.72 * 2) / 2), prix: r2(Math.round(c0 * 2) / 2), haut: r2(Math.round(c0 * hi * 2) / 2) }]; }));
       // candidats
