@@ -238,7 +238,7 @@ const Student = {
     $('#tweek').textContent = pub.phase === 'end' ? 'Fin' : pub.phase === 'lobby' ? '–' : `${pub.week}/${pub.weeks}`;
     $('#tcash').textContent = eur(me.cash); $('#tcash').className = me.cash < 0 ? 'neg' : '';
     $('#trank').textContent = me.rank ? `${me.rank}e / ${me.n}` : '–';
-    const qOpen = pub.options.qcm && pub.phase === 'decide' && this.qcmAvailable();
+    const qOpen = pub.phase === 'decide' && this.qcmAvailable();
     $('#nav').innerHTML = this.tabs().map(([k, l]) => `<button data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}${k === 'indice' && qOpen ? '<span class="dot"></span>' : ''}${k === 'equipe' && me.candidates.length ? '<span class="dot"></span>' : ''}${k === 'stocks' && me.docs && !me.docs.closed ? '<span class="dot"></span>' : ''}</button>`).join('');
     $('#nav').onclick = e => { const b = e.target.closest('button'); if (b) { this.tab = b.dataset.tab; this.render(); } };
     const main = $('#main');
@@ -263,7 +263,7 @@ const Student = {
     return `<div class="pick">${PERSOS.LIST[me.pack].map(p => `<button class="pk ${me.avatar === p.id ? 'on' : ''}" data-av="${p.id}">${PERSOS.draw(p.id, me.avatar === p.id ? 'joie' : 'neutre', 84)}<b>${esc(p.nom)}</b><span class="tiny">${esc(p.ton)}</span></button>`).join('')}</div>`;
   },
   bindPicker() { document.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { this.me.avatar = b.dataset.av; this.net.send({ t: 'avatar', id: b.dataset.av }); this.render(); }); },
-  qcmAvailable() { return (this.pub.week === 4 || this.pub.week === 7 || (this.pub.weeks < 8 && this.pub.week === 3)) && !this.me.qcmDone.includes(this.pub.week); },
+  qcmAvailable() { return !!this.pub.qcmOpen && !this.me.qcmDone.includes(this.pub.week); },
   last() { return this.me.results[this.me.results.length - 1]; },
   estCost() {
     const d = this.dec, me = this.me; let c = 0;
@@ -341,7 +341,7 @@ const Student = {
       <div class="kpis">
         <div class="kpi"><span>Chiffre d'affaires</span><b>${eur(L.ca)}</b> ${delta(L.ca, prev?.ca)}</div>
         <div class="kpi"><span>Résultat de la semaine</span><b class="${L.res >= 0 ? 'pos' : 'neg'}">${eur(L.res)}</b> ${delta(L.res, prev?.res)}</div>
-        <div class="kpi"><span>Trésorerie</span><b class="${me.cash >= 0 ? '' : 'neg'}">${eur(me.cash)}</b></div>
+        <div class="kpi"><span>Trésorerie</span><b class="${me.cash >= 0 ? '' : 'neg'}">${eur(me.cash)}</b>${me.loan && me.loan.reste > 0 ? `<span class="tiny mut">L'argent du prêt est déjà compté dedans. Reste à rembourser : ${eur(me.loan.reste)}</span>` : ''}</div>
         <div class="kpi"><span>Rentabilité cumulée</span><b>${pct(rent)}</b></div>
         <div class="kpi"><span>${esc(pack.clients[0].toUpperCase() + pack.clients.slice(1))} servi·e·s</span><b>${tot('served')}</b></div>
         <div class="kpi"><span>Demandes non servies</span><b class="${tot('lost') ? 'neg' : ''}">${tot('lost')}</b></div>
@@ -495,11 +495,11 @@ const Student = {
   tab_banque() {
     const me = this.me, d = this.dec, pub = this.pub;
     const L = me.loan;
-    const offer = !L && pub.week < pub.weeks ? `<div class="card opt"><h3>Demander un prêt</h3><p class="small">Remboursement en ${pub.weeks - pub.week} semaine(s), à partir de la semaine suivante. Intérêts : 1 % par semaine sur le capital qui reste à rembourser. Un seul prêt par partie.</p>
+    const offer = !L && pub.week < pub.weeks ? `<div class="card opt"><h3>Demander un prêt</h3><p class="small">Remboursement en ${pub.weeks - pub.week} semaine(s), à partir de la semaine suivante. Intérêts : ${Math.round((pub.taux || 0.02) * 100)} % par semaine sur le capital qui reste à rembourser. Un seul prêt par partie.</p>
       <div class="choices">${[[0, 'Pas de prêt'], [1000, '1 000 €'], [2000, '2 000 €'], [3000, '3 000 €']].map(([v, l]) => `<label class="choice"><input type="radio" name="loan" data-k="loan" value="${v}" ${d.loan == v ? 'checked' : ''}>${l}</label>`).join('')}</div>
-      ${d.loan ? `<p class="small">Remboursement : environ <b>${eur(d.loan / Math.max(1, pub.weeks - pub.week))}</b> de capital par semaine, plus les intérêts (environ ${eur(d.loan * 0.01)} la première semaine).</p>` : ''}</div>` : '';
+      ${d.loan ? `<p class="small">Remboursement : environ <b>${eur(d.loan / Math.max(1, pub.weeks - pub.week))}</b> de capital par semaine, plus les intérêts (environ ${eur(d.loan * (pub.taux || 0.02))} la première semaine).</p>` : ''}</div>` : '';
     return `<h2>Banque</h2><div class="kpis"><div class="kpi"><span>Trésorerie</span><b class="${me.cash < 0 ? 'neg' : ''}">${eur(me.cash)}</b></div>${L ? `<div class="kpi"><span>Prêt restant dû</span><b>${eur(L.reste)}</b></div>` : ''}</div>
-      <div class="card"><p class="small" style="margin-top:0">Si ta trésorerie passe sous zéro, tu es <b>à découvert</b> : la banque prélève des <b>agios</b> (4 % du découvert par semaine) et 15 € de frais d'incident. Un prêt coûte moins cher qu'un découvert, mais il faut le rembourser.</p>
+      <div class="card"><p class="small" style="margin-top:0">Le prêt est versé sur ta trésorerie la semaine où tu le demandes : ce n'est pas une réserve à part. Chaque semaine, tu rembourses une partie du capital plus les intérêts. Si tes pertes dépassent le prêt, ta trésorerie redevient négative. Si ta trésorerie passe sous zéro, tu es <b>à découvert</b> : la banque prélève des <b>agios</b> (4 % du découvert par semaine) et 15 € de frais d'incident. Un prêt coûte moins cher qu'un découvert, mais il faut le rembourser.</p>
       ${L ? `<p class="small">Ton prêt : ${eur(L.capital)} obtenu en semaine ${L.from}. Reste à rembourser : <b>${eur(L.reste)}</b> (environ ${eur(L.mens)} par semaine + intérêts).</p>` : ''}</div>${offer}`;
   },
   tab_etudes() {
@@ -518,7 +518,7 @@ const Student = {
       ${pack.simple ? '' : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude des prix des concurrents (${ENG.ETUDE} €)</label>
       <label class="row"><input type="checkbox" data-k="segstudy" ${d.segstudy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude de marché : les types de clientèle du quartier et leurs attentes (${ENG.SEGETUDE} €)</label>`}
       <label class="row"><input type="checkbox" data-k="psy" ${d.psy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude du prix psychologique dans le quartier (${ENG.PSY} €) : à quel prix les clients achètent le plus volontiers</label>
-      <label class="row"><input type="checkbox" data-k="interviews" ${d.interviews ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Entretiens individuels avec les salariés (gratuit, 1 h de travail en moins par salarié)</label></div>
+</div>
       <h3 style="margin-top:18px">Informations obtenues</h3>${infos || '<p class="mut">Aucune pour l\'instant.</p>'}`;
   },
   tab_indice() {
@@ -526,9 +526,9 @@ const Student = {
     const hints = me.hints.slice().reverse().map(h => `<div class="hint" style="margin-bottom:10px">💡 ${esc(h.text)}<div class="tiny mut" style="font-weight:500">Semaine ${h.week} · indice de niveau ${h.level}/3 · QCM ${String(h.score).replace('.', ',')}/10</div></div>`).join('');
     const past = me.qcmDone.length ? `<p class="small mut">QCM passés : semaine${me.qcmDone.length > 1 ? 's' : ''} ${me.qcmDone.join(', ')}.</p>` : '';
     let box;
-    if (!pub.options.qcm) box = '<p class="mut">Les QCM sont désactivés pour cette partie.</p>';
-    else if (this.qcmAvailable()) box = `<div class="card"><h3>QCM disponible !</h3><p>10 questions de cours. Bonne réponse : +1. Mauvaise réponse : −0,5. Sans réponse : 0.<br>À partir de <b>6/10</b>, tu gagnes un indice sur le problème principal de ton entreprise. Plus ta note est haute, plus l'indice est précis.</p><button id="qcmgo">Commencer le QCM</button></div>`;
-    else box = `<div class="card"><p>${(pub.qcmWeeks || [4, 7]).length > 1 ? 'Les QCM s\'ouvrent en' : 'Le QCM s\'ouvre en'} ${(pub.qcmWeeks || [4, 7]).map(w => '<b>semaine ' + w + '</b>').join(' et en ')}.</p></div>`;
+    if (this.qcmAvailable()) box = `<div class="card"><h3>QCM disponible !</h3><p>10 questions de cours. Bonne réponse : +1. Mauvaise réponse : −0,5. Sans réponse : 0.<br>À partir de <b>6/10</b>, tu gagnes un indice sur le problème principal de ton entreprise. Plus ta note est haute, plus l'indice est précis.</p><button id="qcmgo">Commencer le QCM</button></div>`;
+    else if (!pub.options.qcm) box = '<p class="mut">Pas de QCM prévu pour l\'instant : l\'enseignant peut en ouvrir un à tout moment.</p>';
+    else box = `<div class="card"><p>${(pub.qcmWeeks || [4, 7]).length > 1 ? 'Les QCM s\'ouvrent en' : 'Le QCM s\'ouvre en'} ${(pub.qcmWeeks || [4, 7]).map(w => '<b>semaine ' + w + '</b>').join(' et en ')}, ou quand l'enseignant l'ouvre.</p></div>`;
     return `<h2>Indices</h2>${box}${past}<h3 style="margin-top:18px">Tes indices</h3>${hints || '<p class="mut">Aucun indice pour l\'instant.</p>'}`;
   },
   tab_journal() {
@@ -606,6 +606,7 @@ const Prof = {
         <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Stocks, bons de commande, de livraison et factures</label>
         <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (deux fois dans la partie, +2 min ces semaines-là)</label>
         <div class="row"><label>Niveau d'aide aux élèves<select id="na"><option value="0">Aucune aide (élèves autonomes)</option><option value="1" selected>Aide légère (conseils, vérification sans correction)</option><option value="2">Aide complète (coût de revient détaillé, correction de la fiche)</option></select></label>
+          <label>Taux du prêt bancaire<select id="nr"><option value="0.01">1 % par semaine</option><option value="0.02" selected>2 % par semaine</option><option value="0.03">3 % par semaine</option><option value="0.05">5 % par semaine</option></select></label>
           <label>Force maximale des indices du QCM<select id="ni"><option value="1">Faible : piste vague</option><option value="2">Moyenne : le domaine du problème</option><option value="3" selected>Forte : le mécanisme (jamais la solution)</option></select></label></div>
         <label class="row" style="font-weight:500"><input type="checkbox" id="np" checked style="min-height:auto;width:20px;height:20px"> Fiche de paie avec une erreur à trouver pendant le briefing</label>
         <details id="cust"><summary><b>Personnaliser les chiffres</b> (sinon : version standard)</summary><div id="custbox" class="grid" style="margin-top:10px"></div></details>
@@ -632,7 +633,7 @@ const Prof = {
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       if (!packs.length) return;
       const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)];
-      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, indiceMax: +$('#ni').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
+      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
       this.save(); this.open();
     });
     $('#resume') && ($('#resume').onclick = () => { this.g = saved; this.open(); });
@@ -742,9 +743,9 @@ const Prof = {
   },
   saveFile() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.g)], { type: 'application/json' })); a.download = 'partie-' + this.g.code + '-semaine' + this.g.week + '.json'; a.click(); },
   randomEvent() {
-    const g = this.g; const here = g.events.filter(e => e.week === g.week).map(e => e.id);
+    const g = this.g; g.events = g.events.filter(e => !(e.week === g.week && e.rnd)); const here = g.events.filter(e => e.week === g.week).map(e => e.id);
     const pool = Object.keys(EVENEMENTS).filter(k => !here.includes(k) && !(k === 'fournisseur' && g.events.some(e => e.id === 'fournisseur' && e.week > g.week - 3)));
-    if (pool.length) this.addEvent(pool[Math.floor(Math.random() * pool.length)]);
+    if (pool.length) this.addEvent(pool[Math.floor(Math.random() * pool.length)], true); else this.renderGame();
   },
   runWeek() {
     const g = this.g; if (g.phase !== 'decide') return;
@@ -767,7 +768,7 @@ const Prof = {
     if (!has) Screen.render(); else if (pub.phase === 'end') Screen.podium(); else Screen.reveal(pub, pub);
     ov.querySelector('.closeov').onclick = () => { ov.remove(); Object.assign(Screen, save); };
   },
-  addEvent(id) { const g = this.g; if (!EVENEMENTS[id]) return; g.events.push({ week: g.week, id }); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
+  addEvent(id, rnd) { const g = this.g; if (!EVENEMENTS[id] || g.events.some(e => e.week === g.week && e.id === id)) return; g.events.push({ week: g.week, id, manual: true, rnd: !!rnd }); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
   renderGame() {
     const g = this.g; if (!g || location.hash !== '#prof') return;
     const firms = g.order.map(t => g.firms[t]);
@@ -797,10 +798,10 @@ const Prof = {
         ${['brief', 'decide'].includes(g.phase) ? `<button class="${g.paused ? '' : 'sec'}" id="pause">${g.paused ? '▶ Reprendre la partie' : '⏸ Pause'}</button>` : ''}
         ${g.phase === 'end' ? `<b style="font-size:20px">Partie terminée</b>` : ''}
         <span style="flex:1"></span>
-        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button>` : ''}
+        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button>${g.options.qcm && ENG.qcmWeeks(g).includes(g.week) ? '<span class="pill">QCM ouvert</span>' : `<button class="ghost" id="qforce">${g.qcmForce === g.week ? 'Fermer le QCM' : '📝 Ouvrir le QCM maintenant (+2 min)'}</button>`}` : ''}
         <button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">Quitter</button></div>
       ${g.paused ? `<div class="msg news" style="font-size:18px">⏸ <b>Partie en pause.</b> Les élèves voient un écran de pause. Vous pouvez fermer cet onglet : rouvrez plus tard ce lien, cliquez sur « Reprendre cette partie », puis sur « ▶ Reprendre ». Pour changer de PC, cliquez sur « 💾 Sauvegarder » et importez le fichier sur l'autre PC. Les élèves se reconnectent avec le code, leur prénom et le nom de leur entreprise.</div>` : ''}
-      ${curEv.length ? `<div class="msg news">Évènement(s) cette semaine : ${curEv.map(esc).join(', ')}</div>` : ''}
+      ${g.phase === 'decide' && g.events.some(e => e.week === g.week) ? `<div class="msg news">Évènement(s) cette semaine : ${g.events.filter(e => e.week === g.week).map(e => `<b>${esc(EVENEMENTS[e.id].nom)}</b>${e.manual ? '' : ' (prévu par le scénario)'} <button class="ghost" data-unev="${e.id}" style="padding:2px 8px;min-height:auto">✕ annuler</button>`).join(' · ')}<br><span class="tiny">Un clic sur 🎲 remplace l'évènement tiré au hasard au lieu de l'ajouter.</span></div>` : ''}
       <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>Métier</th><th>Validé</th><th class="n">CA sem.</th><th class="n">Résultat sem.</th><th class="n">Trésorerie</th><th class="n">Rentab.</th><th class="n">Salariés</th><th class="n">Motiv.*</th><th class="n">Réput.*</th><th class="n">Planning</th><th>Vrai problème* / diagnostic de l'élève</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des élèves…</td></tr>'}</table></div>
       <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail.</p></div>
       ${sf ? this.detail(sf) : ''}</div>`;
@@ -815,6 +816,8 @@ const Prof = {
     $('#savef').onclick = () => this.saveFile();
     $('#pause') && ($('#pause').onclick = () => this.pause());
     $('#evr') && ($('#evr').onclick = () => this.randomEvent());
+    document.querySelectorAll('[data-unev]').forEach(b => b.onclick = () => { g.events = g.events.filter(e => !(e.week === g.week && e.id === b.dataset.unev)); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
+    $('#qforce') && ($('#qforce').onclick = () => { g.qcmForce = g.qcmForce === g.week ? null : g.week; g.deadline = (g.deadline || Date.now()) + (g.qcmForce === g.week ? 120000 : -120000); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
     $('#auto') && ($('#auto').onchange = e => { g.options.auto = e.target.checked; this.save(); this.broadcastPub(); this.toScreen(); });
     $('#prtall').onclick = () => printHtml(g.order.map(t => { const f = g.firms[t]; return bilanHtml(ENG.studentView(g, f), f.diag.map(d => DIAG_LIB[d.vrai])); }).join('<div class="pbreak"></div>'));
     $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = ''; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Fermer la partie ? (elle reste sauvegardée)'; } };

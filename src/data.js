@@ -8,7 +8,7 @@ const PACKS = {
       { k: 'co', nom: 'Couleur', min: 90, mat: 14, ref: 70, base: 16 },
       { k: 'ch', nom: 'Coupe homme', min: 25, mat: 1.5, ref: 17, base: 28 }
     ],
-    salaire: 12.5, fixes: 550, nbSal: 2, tresor: 2000,
+    salaire: 12.5, fixes: 470, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, matériel'
   },
   esthetique: {
@@ -19,14 +19,14 @@ const PACKS = {
       { k: 'ep', nom: 'Épilation jambes', min: 40, mat: 4, ref: 30, base: 30 },
       { k: 'ma', nom: 'Manucure', min: 40, mat: 5, ref: 28, base: 23 }
     ],
-    salaire: 12.5, fixes: 600, nbSal: 2, tresor: 2000,
+    salaire: 12.5, fixes: 520, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, cabines'
   },
   prothese: {
     id: 'prothese', nom: 'Laboratoire de prothèse dentaire', court: 'Prothèse', simple: true, couleur: '#1c7ed6',
     lieu: 'laboratoire', clients: 'commandes', metierSal: 'prothésiste',
     prestations: [{ k: 'cr', nom: 'Couronne céramique', min: 150, mat: 40, ref: 160, base: 25 }],
-    salaire: 14, fixes: 700, nbSal: 2, tresor: 2500,
+    salaire: 14, fixes: 620, nbSal: 2, tresor: 2500,
     fixesDetail: 'loyer, four, matériel, énergie'
   },
   assp: {
@@ -40,7 +40,7 @@ const PACKS = {
     id: 'aepa', nom: 'Micro-crèche', court: 'AEPA', simple: true, couleur: '#e8590c',
     lieu: 'micro-crèche', clients: 'journées-enfant', metierSal: 'auxiliaire',
     prestations: [{ k: 'je', nom: "Journée d'accueil d'un enfant", min: 120, mat: 5, ref: 59, base: 46, note: '1 adulte pour 5 enfants sur 10 h' }],
-    salaire: 12.2, fixes: 400, nbSal: 3, tresor: 2000,
+    salaire: 12.2, fixes: 360, nbSal: 3, tresor: 2000,
     fixesDetail: 'loyer, repas, jeux, assurance'
   }
 };
@@ -255,7 +255,7 @@ if (typeof module !== 'undefined') module.exports = { PACKS, PRENOMS, NOMS, SOUH
 const DOSSIER = {
   coiffure: {
     intro: "Tu reprends un salon de coiffure de quartier. Deux coiffeuses y travaillent déjà. L'ancienne gérante te laisse ses chiffres : à toi de fixer des prix qui couvrent tes coûts sans faire fuir la clientèle.",
-    fixes: [['Loyer du local', 360], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel de caisse, téléphone', 40], ['Amortissement du matériel (fauteuils, bacs, séchoirs)', 90]],
+    fixes: [['Loyer du local', 280], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel de caisse, téléphone', 40], ['Amortissement du matériel (fauteuils, bacs, séchoirs)', 90]],
     produits: {
       cf: [['Shampooing', 'bidon de 1 L à 25 €', '20 ml', 0.5], ['Soin après-shampooing', 'flacon de 1 L à 40 €', '15 ml', 0.6], ['Produit coiffant et laque', '', '1 dose', 1.1], ['Serviette (lavage)', '', '1', 0.8]],
       co: [['Tube de coloration', 'tube de 60 ml à 9 €', '1 tube', 9], ['Oxydant', 'bidon de 1 L à 20 €', '60 ml', 1.2], ['Shampooing technique', 'bidon de 1 L à 30 €', '30 ml', 0.9], ['Soin post-couleur', 'flacon de 1 L à 48 €', '25 ml', 1.2], ['Gants, papier, serviette', '', '1 lot', 1.7]],
@@ -265,7 +265,7 @@ const DOSSIER = {
   },
   esthetique: {
     intro: "Tu reprends un institut de beauté avec deux esthéticiennes. Les cabines sont équipées, la clientèle existe. À toi de calculer ce que coûte vraiment chaque soin avant d'afficher tes tarifs.",
-    fixes: [['Loyer (boutique et 2 cabines)', 380], ['Électricité, eau, chauffage', 70], ['Assurance, logiciel, téléphone', 45], ['Amortissement du matériel (tables, appareils, linge)', 105]],
+    fixes: [['Loyer (boutique et 2 cabines)', 300], ['Électricité, eau, chauffage', 70], ['Assurance, logiciel, téléphone', 45], ['Amortissement du matériel (tables, appareils, linge)', 105]],
     produits: {
       sv: [['Crème démaquillante et lotion', 'flacon de 500 ml à 30 €', '20 ml', 1.2], ['Gommage et masque', 'pot de 250 ml à 45 €', '30 ml', 5.4], ['Sérum et crème de soin', '', '1 dose', 1.6], ['Coton, linge jetable', '', '1 lot', 0.8]],
       ep: [['Cire tiède', 'pot de 800 ml à 24 €', '80 ml', 2.4], ['Bandes et spatules', '', '1 lot', 0.8], ['Lotion après-épilation', 'flacon de 500 ml à 16 €', '25 ml', 0.8]],
@@ -275,7 +275,7 @@ const DOSSIER = {
   },
   prothese: {
     intro: "Tu reprends un laboratoire de prothèse dentaire. Tes clients sont les cabinets dentaires du secteur, qui te commandent des couronnes. Deux prothésistes travaillent avec toi.",
-    fixes: [['Loyer du laboratoire', 380], ['Électricité (four, aspiration)', 110], ['Assurance, logiciel, livraisons', 70], ['Amortissement (four céramique, scanner, fraiseuse)', 140]],
+    fixes: [['Loyer du laboratoire', 300], ['Électricité (four, aspiration)', 110], ['Assurance, logiciel, livraisons', 70], ['Amortissement (four céramique, scanner, fraiseuse)', 140]],
     produits: { cr: [['Alliage métallique', 'lingot de 50 g à 90 €', '10 g', 18], ['Poudre céramique', 'flacon de 50 g à 75 €', '10 g', 15], ['Plâtre, cire, fraises usées', '', '1 lot', 7]] },
     clientsSem: 25, coef: 'Dans la prothèse dentaire, le prix de vente HT se situe en général entre 1,3 et 1,5 fois le coût de revient.'
   },
@@ -287,7 +287,7 @@ const DOSSIER = {
   },
   aepa: {
     intro: "Tu diriges une micro-crèche. La loi impose au moins un adulte pour 5 enfants. Trois auxiliaires travaillent avec toi. Une journée d'accueil dure 10 heures.",
-    fixes: [['Loyer du local', 260], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel', 40], ['Jeux, mobilier (amortissement)', 40]],
+    fixes: [['Loyer du local', 220], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel', 40], ['Jeux, mobilier (amortissement)', 40]],
     produits: { je: [['Repas et goûter', '', '1 jour', 3.5], ['Couches et produits d\'hygiène', '', '1 jour', 1.5]] },
     clientsSem: 46, coef: "Dans l'accueil de jeunes enfants, le prix de la journée se situe en général entre 1,2 et 1,4 fois son coût de revient."
   }

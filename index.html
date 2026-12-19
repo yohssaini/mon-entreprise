@@ -239,7 +239,7 @@ const PACKS = {
       { k: 'co', nom: 'Couleur', min: 90, mat: 14, ref: 70, base: 16 },
       { k: 'ch', nom: 'Coupe homme', min: 25, mat: 1.5, ref: 17, base: 28 }
     ],
-    salaire: 12.5, fixes: 550, nbSal: 2, tresor: 2000,
+    salaire: 12.5, fixes: 470, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, matériel'
   },
   esthetique: {
@@ -250,14 +250,14 @@ const PACKS = {
       { k: 'ep', nom: 'Épilation jambes', min: 40, mat: 4, ref: 30, base: 30 },
       { k: 'ma', nom: 'Manucure', min: 40, mat: 5, ref: 28, base: 23 }
     ],
-    salaire: 12.5, fixes: 600, nbSal: 2, tresor: 2000,
+    salaire: 12.5, fixes: 520, nbSal: 2, tresor: 2000,
     fixesDetail: 'loyer, énergie, assurance, cabines'
   },
   prothese: {
     id: 'prothese', nom: 'Laboratoire de prothèse dentaire', court: 'Prothèse', simple: true, couleur: '#1c7ed6',
     lieu: 'laboratoire', clients: 'commandes', metierSal: 'prothésiste',
     prestations: [{ k: 'cr', nom: 'Couronne céramique', min: 150, mat: 40, ref: 160, base: 25 }],
-    salaire: 14, fixes: 700, nbSal: 2, tresor: 2500,
+    salaire: 14, fixes: 620, nbSal: 2, tresor: 2500,
     fixesDetail: 'loyer, four, matériel, énergie'
   },
   assp: {
@@ -271,7 +271,7 @@ const PACKS = {
     id: 'aepa', nom: 'Micro-crèche', court: 'AEPA', simple: true, couleur: '#e8590c',
     lieu: 'micro-crèche', clients: 'journées-enfant', metierSal: 'auxiliaire',
     prestations: [{ k: 'je', nom: "Journée d'accueil d'un enfant", min: 120, mat: 5, ref: 59, base: 46, note: '1 adulte pour 5 enfants sur 10 h' }],
-    salaire: 12.2, fixes: 400, nbSal: 3, tresor: 2000,
+    salaire: 12.2, fixes: 360, nbSal: 3, tresor: 2000,
     fixesDetail: 'loyer, repas, jeux, assurance'
   }
 };
@@ -486,7 +486,7 @@ if (typeof module !== 'undefined') module.exports = { PACKS, PRENOMS, NOMS, SOUH
 const DOSSIER = {
   coiffure: {
     intro: "Tu reprends un salon de coiffure de quartier. Deux coiffeuses y travaillent déjà. L'ancienne gérante te laisse ses chiffres : à toi de fixer des prix qui couvrent tes coûts sans faire fuir la clientèle.",
-    fixes: [['Loyer du local', 360], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel de caisse, téléphone', 40], ['Amortissement du matériel (fauteuils, bacs, séchoirs)', 90]],
+    fixes: [['Loyer du local', 280], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel de caisse, téléphone', 40], ['Amortissement du matériel (fauteuils, bacs, séchoirs)', 90]],
     produits: {
       cf: [['Shampooing', 'bidon de 1 L à 25 €', '20 ml', 0.5], ['Soin après-shampooing', 'flacon de 1 L à 40 €', '15 ml', 0.6], ['Produit coiffant et laque', '', '1 dose', 1.1], ['Serviette (lavage)', '', '1', 0.8]],
       co: [['Tube de coloration', 'tube de 60 ml à 9 €', '1 tube', 9], ['Oxydant', 'bidon de 1 L à 20 €', '60 ml', 1.2], ['Shampooing technique', 'bidon de 1 L à 30 €', '30 ml', 0.9], ['Soin post-couleur', 'flacon de 1 L à 48 €', '25 ml', 1.2], ['Gants, papier, serviette', '', '1 lot', 1.7]],
@@ -496,7 +496,7 @@ const DOSSIER = {
   },
   esthetique: {
     intro: "Tu reprends un institut de beauté avec deux esthéticiennes. Les cabines sont équipées, la clientèle existe. À toi de calculer ce que coûte vraiment chaque soin avant d'afficher tes tarifs.",
-    fixes: [['Loyer (boutique et 2 cabines)', 380], ['Électricité, eau, chauffage', 70], ['Assurance, logiciel, téléphone', 45], ['Amortissement du matériel (tables, appareils, linge)', 105]],
+    fixes: [['Loyer (boutique et 2 cabines)', 300], ['Électricité, eau, chauffage', 70], ['Assurance, logiciel, téléphone', 45], ['Amortissement du matériel (tables, appareils, linge)', 105]],
     produits: {
       sv: [['Crème démaquillante et lotion', 'flacon de 500 ml à 30 €', '20 ml', 1.2], ['Gommage et masque', 'pot de 250 ml à 45 €', '30 ml', 5.4], ['Sérum et crème de soin', '', '1 dose', 1.6], ['Coton, linge jetable', '', '1 lot', 0.8]],
       ep: [['Cire tiède', 'pot de 800 ml à 24 €', '80 ml', 2.4], ['Bandes et spatules', '', '1 lot', 0.8], ['Lotion après-épilation', 'flacon de 500 ml à 16 €', '25 ml', 0.8]],
@@ -506,7 +506,7 @@ const DOSSIER = {
   },
   prothese: {
     intro: "Tu reprends un laboratoire de prothèse dentaire. Tes clients sont les cabinets dentaires du secteur, qui te commandent des couronnes. Deux prothésistes travaillent avec toi.",
-    fixes: [['Loyer du laboratoire', 380], ['Électricité (four, aspiration)', 110], ['Assurance, logiciel, livraisons', 70], ['Amortissement (four céramique, scanner, fraiseuse)', 140]],
+    fixes: [['Loyer du laboratoire', 300], ['Électricité (four, aspiration)', 110], ['Assurance, logiciel, livraisons', 70], ['Amortissement (four céramique, scanner, fraiseuse)', 140]],
     produits: { cr: [['Alliage métallique', 'lingot de 50 g à 90 €', '10 g', 18], ['Poudre céramique', 'flacon de 50 g à 75 €', '10 g', 15], ['Plâtre, cire, fraises usées', '', '1 lot', 7]] },
     clientsSem: 25, coef: 'Dans la prothèse dentaire, le prix de vente HT se situe en général entre 1,3 et 1,5 fois le coût de revient.'
   },
@@ -518,7 +518,7 @@ const DOSSIER = {
   },
   aepa: {
     intro: "Tu diriges une micro-crèche. La loi impose au moins un adulte pour 5 enfants. Trois auxiliaires travaillent avec toi. Une journée d'accueil dure 10 heures.",
-    fixes: [['Loyer du local', 260], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel', 40], ['Jeux, mobilier (amortissement)', 40]],
+    fixes: [['Loyer du local', 220], ['Électricité, eau, chauffage', 60], ['Assurance, logiciel', 40], ['Jeux, mobilier (amortissement)', 40]],
     produits: { je: [['Repas et goûter', '', '1 jour', 3.5], ['Couches et produits d\'hygiène', '', '1 jour', 1.5]] },
     clientsSem: 46, coef: "Dans l'accueil de jeunes enfants, le prix de la journée se situe en général entre 1,2 et 1,4 fois son coût de revient."
   }
@@ -708,7 +708,7 @@ const ENG = (() => {
   }
   const stockOn = (g, f) => !!g.options.stock && STOCKP.includes(f.pack);
   const kitPrice = (g, f, p) => r2(p.mat * GAMME[f.gamme].cout * g.mods.cout);
-  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60, PSY = 90, SEGETUDE = 70;
+  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 50, ETUDE = 40, PSY = 60, SEGETUDE = 50;
   // Segments de clientèle (métiers non simplifiés) : sensibilité au prix et préférence de gamme
   const SEGS = {
     eco: { nom: 'Petit budget', eM: 1.45, fit: { eco: 1.5, std: 1, prem: 0.5 }, repW: 0.7, attente: 'des prix bas, une prestation simple et rapide', px: 0.8 },
@@ -742,7 +742,7 @@ const ENG = (() => {
     for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
     return {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
-      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, duree: opts.duree || 480, brief: opts.brief ?? 300 },
+      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       segOpen: (() => { const one = r2(0.4 + r() * 0.2), two = r2(0.25 + r() * 0.15); return { one, two, all: r2(Math.max(0.05, 1 - one - two)) }; })(),
       segs: (() => { const e = r2(0.22 + r() * 0.18), pm = r2(0.14 + r() * 0.16); return { eco: e, prem: pm, std: r2(1 - e - pm) }; })(),
@@ -902,9 +902,9 @@ const ENG = (() => {
       }
       if (d.loan) {
         const n = Math.max(1, g.weeks - w);
-        f.loan = { capital: d.loan, reste: d.loan, mens: r2(d.loan / n), taux: 0.01, from: w };
+        f.loan = { capital: d.loan, reste: d.loan, mens: r2(d.loan / n), taux: g.options.taux || 0.02, from: w };
         c.loanCash += d.loan;
-        c.msgs.push({ t: 'rh', m: `La banque t'accorde un prêt de ${d.loan.toLocaleString('fr-FR')} €, remboursable en ${n} semaine${n > 1 ? 's' : ''} (intérêts : 1 % par semaine sur le capital restant).` });
+        c.msgs.push({ t: 'rh', m: `La banque t'accorde un prêt de ${d.loan.toLocaleString('fr-FR')} €, remboursable en ${n} semaine${n > 1 ? 's' : ''} (intérêts : ${Math.round((g.options.taux || 0.02) * 100)} % par semaine sur le capital restant).` });
       } else if (f.loan && f.loan.reste > 0) {
         const it = r2(f.loan.reste * f.loan.taux), cap = Math.min(f.loan.reste, f.loan.mens);
         f.loan.reste = r2(f.loan.reste - cap); c.cost.interets = it; c.loanCash -= cap;
@@ -980,7 +980,7 @@ const ENG = (() => {
           const S = SEGS[sid], es = e * S.eM;
           const attr = group.map(f => {
             const pr = f.prices[p.k] / p.ref;
-            const pubF = 1 + 0.3 * (1 - Math.exp(-f.pub / 350));
+            const pubF = 1 + 0.45 * (1 - Math.exp(-f.pub / 350));
             const fit = pack.simple ? GAMME[f.gamme].attr : Math.max(...acc.map(a => SEGS[a].fit[f.gamme] * (a === sid ? 1 : 0.9)));
             const repF = Math.pow(0.5 + f.rep / 100, S.repW);
             const cheapPenalty = sid === 'prem' && pr < 0.85 ? 0.75 : 1;
@@ -1316,7 +1316,7 @@ const ENG = (() => {
   }
   function publicView(g) {
     return {
-      code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, paused: !!g.paused, qcmWeeks: qcmWeeks(g), options: { qcm: g.options.qcm, auto: g.options.auto, guide: g.options.guide, paie: g.options.paie, duree: g.options.duree, aideCout: g.options.aideCout },
+      code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, paused: !!g.paused, qcmWeeks: qcmWeeks(g), qcmOpen: qcmOpen(g), taux: g.options.taux || 0.02, options: { qcm: g.options.qcm, auto: g.options.auto, guide: g.options.guide, paie: g.options.paie, duree: g.options.duree, aideCout: g.options.aideCout },
       news: g.news, deadline: g.deadline, qcmBonus: qcmOpen(g) || (g.phase === 'brief' ? false : false), scenario: g.scenario.nom, nextEvents: g.events.filter(e => e.week === g.week).map(e => EVENEMENTS[e.id].annonce),
       board: g.order.map(t => { const f = g.firms[t]; return { t, avatar: f.avatar, mood: mood(f), nom: f.nom, student: f.student, pack: f.pack, rank: f.rank, prevRank: f.prevRank, rent: r2(rentab(f)), res: r2(f.cum.res), cash: f.cash, validated: f.validated, ca: f.results.length ? f.results[f.results.length - 1].ca : 0 }; })
     };
@@ -1334,7 +1334,7 @@ const ENG = (() => {
     return L.res > 0 && f.cash > 0 ? 'fier' : 'neutre';
   }
   const qcmWeeks = g => { const a = Math.max(2, Math.ceil(g.weeks * 0.45)); return g.weeks >= 6 ? [a, g.weeks - 1] : [a]; };
-  const qcmOpen = g => g.options.qcm && g.phase === 'decide' && qcmWeeks(g).includes(g.week);
+  const qcmOpen = g => g.phase === 'decide' && (g.qcmForce === g.week || (g.options.qcm && qcmWeeks(g).includes(g.week)));
 
   return { SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
@@ -1672,7 +1672,7 @@ const Student = {
     $('#tweek').textContent = pub.phase === 'end' ? 'Fin' : pub.phase === 'lobby' ? '–' : `${pub.week}/${pub.weeks}`;
     $('#tcash').textContent = eur(me.cash); $('#tcash').className = me.cash < 0 ? 'neg' : '';
     $('#trank').textContent = me.rank ? `${me.rank}e / ${me.n}` : '–';
-    const qOpen = pub.options.qcm && pub.phase === 'decide' && this.qcmAvailable();
+    const qOpen = pub.phase === 'decide' && this.qcmAvailable();
     $('#nav').innerHTML = this.tabs().map(([k, l]) => `<button data-tab="${k}" class="${this.tab === k ? 'on' : ''}">${l}${k === 'indice' && qOpen ? '<span class="dot"></span>' : ''}${k === 'equipe' && me.candidates.length ? '<span class="dot"></span>' : ''}${k === 'stocks' && me.docs && !me.docs.closed ? '<span class="dot"></span>' : ''}</button>`).join('');
     $('#nav').onclick = e => { const b = e.target.closest('button'); if (b) { this.tab = b.dataset.tab; this.render(); } };
     const main = $('#main');
@@ -1697,7 +1697,7 @@ const Student = {
     return `<div class="pick">${PERSOS.LIST[me.pack].map(p => `<button class="pk ${me.avatar === p.id ? 'on' : ''}" data-av="${p.id}">${PERSOS.draw(p.id, me.avatar === p.id ? 'joie' : 'neutre', 84)}<b>${esc(p.nom)}</b><span class="tiny">${esc(p.ton)}</span></button>`).join('')}</div>`;
   },
   bindPicker() { document.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { this.me.avatar = b.dataset.av; this.net.send({ t: 'avatar', id: b.dataset.av }); this.render(); }); },
-  qcmAvailable() { return (this.pub.week === 4 || this.pub.week === 7 || (this.pub.weeks < 8 && this.pub.week === 3)) && !this.me.qcmDone.includes(this.pub.week); },
+  qcmAvailable() { return !!this.pub.qcmOpen && !this.me.qcmDone.includes(this.pub.week); },
   last() { return this.me.results[this.me.results.length - 1]; },
   estCost() {
     const d = this.dec, me = this.me; let c = 0;
@@ -1775,7 +1775,7 @@ const Student = {
       <div class="kpis">
         <div class="kpi"><span>Chiffre d'affaires</span><b>${eur(L.ca)}</b> ${delta(L.ca, prev?.ca)}</div>
         <div class="kpi"><span>Résultat de la semaine</span><b class="${L.res >= 0 ? 'pos' : 'neg'}">${eur(L.res)}</b> ${delta(L.res, prev?.res)}</div>
-        <div class="kpi"><span>Trésorerie</span><b class="${me.cash >= 0 ? '' : 'neg'}">${eur(me.cash)}</b></div>
+        <div class="kpi"><span>Trésorerie</span><b class="${me.cash >= 0 ? '' : 'neg'}">${eur(me.cash)}</b>${me.loan && me.loan.reste > 0 ? `<span class="tiny mut">L'argent du prêt est déjà compté dedans. Reste à rembourser : ${eur(me.loan.reste)}</span>` : ''}</div>
         <div class="kpi"><span>Rentabilité cumulée</span><b>${pct(rent)}</b></div>
         <div class="kpi"><span>${esc(pack.clients[0].toUpperCase() + pack.clients.slice(1))} servi·e·s</span><b>${tot('served')}</b></div>
         <div class="kpi"><span>Demandes non servies</span><b class="${tot('lost') ? 'neg' : ''}">${tot('lost')}</b></div>
@@ -1929,11 +1929,11 @@ const Student = {
   tab_banque() {
     const me = this.me, d = this.dec, pub = this.pub;
     const L = me.loan;
-    const offer = !L && pub.week < pub.weeks ? `<div class="card opt"><h3>Demander un prêt</h3><p class="small">Remboursement en ${pub.weeks - pub.week} semaine(s), à partir de la semaine suivante. Intérêts : 1 % par semaine sur le capital qui reste à rembourser. Un seul prêt par partie.</p>
+    const offer = !L && pub.week < pub.weeks ? `<div class="card opt"><h3>Demander un prêt</h3><p class="small">Remboursement en ${pub.weeks - pub.week} semaine(s), à partir de la semaine suivante. Intérêts : ${Math.round((pub.taux || 0.02) * 100)} % par semaine sur le capital qui reste à rembourser. Un seul prêt par partie.</p>
       <div class="choices">${[[0, 'Pas de prêt'], [1000, '1 000 €'], [2000, '2 000 €'], [3000, '3 000 €']].map(([v, l]) => `<label class="choice"><input type="radio" name="loan" data-k="loan" value="${v}" ${d.loan == v ? 'checked' : ''}>${l}</label>`).join('')}</div>
-      ${d.loan ? `<p class="small">Remboursement : environ <b>${eur(d.loan / Math.max(1, pub.weeks - pub.week))}</b> de capital par semaine, plus les intérêts (environ ${eur(d.loan * 0.01)} la première semaine).</p>` : ''}</div>` : '';
+      ${d.loan ? `<p class="small">Remboursement : environ <b>${eur(d.loan / Math.max(1, pub.weeks - pub.week))}</b> de capital par semaine, plus les intérêts (environ ${eur(d.loan * (pub.taux || 0.02))} la première semaine).</p>` : ''}</div>` : '';
     return `<h2>Banque</h2><div class="kpis"><div class="kpi"><span>Trésorerie</span><b class="${me.cash < 0 ? 'neg' : ''}">${eur(me.cash)}</b></div>${L ? `<div class="kpi"><span>Prêt restant dû</span><b>${eur(L.reste)}</b></div>` : ''}</div>
-      <div class="card"><p class="small" style="margin-top:0">Si ta trésorerie passe sous zéro, tu es <b>à découvert</b> : la banque prélève des <b>agios</b> (4 % du découvert par semaine) et 15 € de frais d'incident. Un prêt coûte moins cher qu'un découvert, mais il faut le rembourser.</p>
+      <div class="card"><p class="small" style="margin-top:0">Le prêt est versé sur ta trésorerie la semaine où tu le demandes : ce n'est pas une réserve à part. Chaque semaine, tu rembourses une partie du capital plus les intérêts. Si tes pertes dépassent le prêt, ta trésorerie redevient négative. Si ta trésorerie passe sous zéro, tu es <b>à découvert</b> : la banque prélève des <b>agios</b> (4 % du découvert par semaine) et 15 € de frais d'incident. Un prêt coûte moins cher qu'un découvert, mais il faut le rembourser.</p>
       ${L ? `<p class="small">Ton prêt : ${eur(L.capital)} obtenu en semaine ${L.from}. Reste à rembourser : <b>${eur(L.reste)}</b> (environ ${eur(L.mens)} par semaine + intérêts).</p>` : ''}</div>${offer}`;
   },
   tab_etudes() {
@@ -1952,7 +1952,7 @@ const Student = {
       ${pack.simple ? '' : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude des prix des concurrents (${ENG.ETUDE} €)</label>
       <label class="row"><input type="checkbox" data-k="segstudy" ${d.segstudy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude de marché : les types de clientèle du quartier et leurs attentes (${ENG.SEGETUDE} €)</label>`}
       <label class="row"><input type="checkbox" data-k="psy" ${d.psy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude du prix psychologique dans le quartier (${ENG.PSY} €) : à quel prix les clients achètent le plus volontiers</label>
-      <label class="row"><input type="checkbox" data-k="interviews" ${d.interviews ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Entretiens individuels avec les salariés (gratuit, 1 h de travail en moins par salarié)</label></div>
+</div>
       <h3 style="margin-top:18px">Informations obtenues</h3>${infos || '<p class="mut">Aucune pour l\'instant.</p>'}`;
   },
   tab_indice() {
@@ -1960,9 +1960,9 @@ const Student = {
     const hints = me.hints.slice().reverse().map(h => `<div class="hint" style="margin-bottom:10px">💡 ${esc(h.text)}<div class="tiny mut" style="font-weight:500">Semaine ${h.week} · indice de niveau ${h.level}/3 · QCM ${String(h.score).replace('.', ',')}/10</div></div>`).join('');
     const past = me.qcmDone.length ? `<p class="small mut">QCM passés : semaine${me.qcmDone.length > 1 ? 's' : ''} ${me.qcmDone.join(', ')}.</p>` : '';
     let box;
-    if (!pub.options.qcm) box = '<p class="mut">Les QCM sont désactivés pour cette partie.</p>';
-    else if (this.qcmAvailable()) box = `<div class="card"><h3>QCM disponible !</h3><p>10 questions de cours. Bonne réponse : +1. Mauvaise réponse : −0,5. Sans réponse : 0.<br>À partir de <b>6/10</b>, tu gagnes un indice sur le problème principal de ton entreprise. Plus ta note est haute, plus l'indice est précis.</p><button id="qcmgo">Commencer le QCM</button></div>`;
-    else box = `<div class="card"><p>${(pub.qcmWeeks || [4, 7]).length > 1 ? 'Les QCM s\'ouvrent en' : 'Le QCM s\'ouvre en'} ${(pub.qcmWeeks || [4, 7]).map(w => '<b>semaine ' + w + '</b>').join(' et en ')}.</p></div>`;
+    if (this.qcmAvailable()) box = `<div class="card"><h3>QCM disponible !</h3><p>10 questions de cours. Bonne réponse : +1. Mauvaise réponse : −0,5. Sans réponse : 0.<br>À partir de <b>6/10</b>, tu gagnes un indice sur le problème principal de ton entreprise. Plus ta note est haute, plus l'indice est précis.</p><button id="qcmgo">Commencer le QCM</button></div>`;
+    else if (!pub.options.qcm) box = '<p class="mut">Pas de QCM prévu pour l\'instant : l\'enseignant peut en ouvrir un à tout moment.</p>';
+    else box = `<div class="card"><p>${(pub.qcmWeeks || [4, 7]).length > 1 ? 'Les QCM s\'ouvrent en' : 'Le QCM s\'ouvre en'} ${(pub.qcmWeeks || [4, 7]).map(w => '<b>semaine ' + w + '</b>').join(' et en ')}, ou quand l'enseignant l'ouvre.</p></div>`;
     return `<h2>Indices</h2>${box}${past}<h3 style="margin-top:18px">Tes indices</h3>${hints || '<p class="mut">Aucun indice pour l\'instant.</p>'}`;
   },
   tab_journal() {
@@ -2040,6 +2040,7 @@ const Prof = {
         <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Stocks, bons de commande, de livraison et factures</label>
         <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (deux fois dans la partie, +2 min ces semaines-là)</label>
         <div class="row"><label>Niveau d'aide aux élèves<select id="na"><option value="0">Aucune aide (élèves autonomes)</option><option value="1" selected>Aide légère (conseils, vérification sans correction)</option><option value="2">Aide complète (coût de revient détaillé, correction de la fiche)</option></select></label>
+          <label>Taux du prêt bancaire<select id="nr"><option value="0.01">1 % par semaine</option><option value="0.02" selected>2 % par semaine</option><option value="0.03">3 % par semaine</option><option value="0.05">5 % par semaine</option></select></label>
           <label>Force maximale des indices du QCM<select id="ni"><option value="1">Faible : piste vague</option><option value="2">Moyenne : le domaine du problème</option><option value="3" selected>Forte : le mécanisme (jamais la solution)</option></select></label></div>
         <label class="row" style="font-weight:500"><input type="checkbox" id="np" checked style="min-height:auto;width:20px;height:20px"> Fiche de paie avec une erreur à trouver pendant le briefing</label>
         <details id="cust"><summary><b>Personnaliser les chiffres</b> (sinon : version standard)</summary><div id="custbox" class="grid" style="margin-top:10px"></div></details>
@@ -2066,7 +2067,7 @@ const Prof = {
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       if (!packs.length) return;
       const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)];
-      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, indiceMax: +$('#ni').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
+      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
       this.save(); this.open();
     });
     $('#resume') && ($('#resume').onclick = () => { this.g = saved; this.open(); });
@@ -2176,9 +2177,9 @@ const Prof = {
   },
   saveFile() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(this.g)], { type: 'application/json' })); a.download = 'partie-' + this.g.code + '-semaine' + this.g.week + '.json'; a.click(); },
   randomEvent() {
-    const g = this.g; const here = g.events.filter(e => e.week === g.week).map(e => e.id);
+    const g = this.g; g.events = g.events.filter(e => !(e.week === g.week && e.rnd)); const here = g.events.filter(e => e.week === g.week).map(e => e.id);
     const pool = Object.keys(EVENEMENTS).filter(k => !here.includes(k) && !(k === 'fournisseur' && g.events.some(e => e.id === 'fournisseur' && e.week > g.week - 3)));
-    if (pool.length) this.addEvent(pool[Math.floor(Math.random() * pool.length)]);
+    if (pool.length) this.addEvent(pool[Math.floor(Math.random() * pool.length)], true); else this.renderGame();
   },
   runWeek() {
     const g = this.g; if (g.phase !== 'decide') return;
@@ -2201,7 +2202,7 @@ const Prof = {
     if (!has) Screen.render(); else if (pub.phase === 'end') Screen.podium(); else Screen.reveal(pub, pub);
     ov.querySelector('.closeov').onclick = () => { ov.remove(); Object.assign(Screen, save); };
   },
-  addEvent(id) { const g = this.g; if (!EVENEMENTS[id]) return; g.events.push({ week: g.week, id }); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
+  addEvent(id, rnd) { const g = this.g; if (!EVENEMENTS[id] || g.events.some(e => e.week === g.week && e.id === id)) return; g.events.push({ week: g.week, id, manual: true, rnd: !!rnd }); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
   renderGame() {
     const g = this.g; if (!g || location.hash !== '#prof') return;
     const firms = g.order.map(t => g.firms[t]);
@@ -2231,10 +2232,10 @@ const Prof = {
         ${['brief', 'decide'].includes(g.phase) ? `<button class="${g.paused ? '' : 'sec'}" id="pause">${g.paused ? '▶ Reprendre la partie' : '⏸ Pause'}</button>` : ''}
         ${g.phase === 'end' ? `<b style="font-size:20px">Partie terminée</b>` : ''}
         <span style="flex:1"></span>
-        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button>` : ''}
+        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button>${g.options.qcm && ENG.qcmWeeks(g).includes(g.week) ? '<span class="pill">QCM ouvert</span>' : `<button class="ghost" id="qforce">${g.qcmForce === g.week ? 'Fermer le QCM' : '📝 Ouvrir le QCM maintenant (+2 min)'}</button>`}` : ''}
         <button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">Quitter</button></div>
       ${g.paused ? `<div class="msg news" style="font-size:18px">⏸ <b>Partie en pause.</b> Les élèves voient un écran de pause. Vous pouvez fermer cet onglet : rouvrez plus tard ce lien, cliquez sur « Reprendre cette partie », puis sur « ▶ Reprendre ». Pour changer de PC, cliquez sur « 💾 Sauvegarder » et importez le fichier sur l'autre PC. Les élèves se reconnectent avec le code, leur prénom et le nom de leur entreprise.</div>` : ''}
-      ${curEv.length ? `<div class="msg news">Évènement(s) cette semaine : ${curEv.map(esc).join(', ')}</div>` : ''}
+      ${g.phase === 'decide' && g.events.some(e => e.week === g.week) ? `<div class="msg news">Évènement(s) cette semaine : ${g.events.filter(e => e.week === g.week).map(e => `<b>${esc(EVENEMENTS[e.id].nom)}</b>${e.manual ? '' : ' (prévu par le scénario)'} <button class="ghost" data-unev="${e.id}" style="padding:2px 8px;min-height:auto">✕ annuler</button>`).join(' · ')}<br><span class="tiny">Un clic sur 🎲 remplace l'évènement tiré au hasard au lieu de l'ajouter.</span></div>` : ''}
       <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>Métier</th><th>Validé</th><th class="n">CA sem.</th><th class="n">Résultat sem.</th><th class="n">Trésorerie</th><th class="n">Rentab.</th><th class="n">Salariés</th><th class="n">Motiv.*</th><th class="n">Réput.*</th><th class="n">Planning</th><th>Vrai problème* / diagnostic de l'élève</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des élèves…</td></tr>'}</table></div>
       <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail.</p></div>
       ${sf ? this.detail(sf) : ''}</div>`;
@@ -2249,6 +2250,8 @@ const Prof = {
     $('#savef').onclick = () => this.saveFile();
     $('#pause') && ($('#pause').onclick = () => this.pause());
     $('#evr') && ($('#evr').onclick = () => this.randomEvent());
+    document.querySelectorAll('[data-unev]').forEach(b => b.onclick = () => { g.events = g.events.filter(e => !(e.week === g.week && e.id === b.dataset.unev)); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
+    $('#qforce') && ($('#qforce').onclick = () => { g.qcmForce = g.qcmForce === g.week ? null : g.week; g.deadline = (g.deadline || Date.now()) + (g.qcmForce === g.week ? 120000 : -120000); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
     $('#auto') && ($('#auto').onchange = e => { g.options.auto = e.target.checked; this.save(); this.broadcastPub(); this.toScreen(); });
     $('#prtall').onclick = () => printHtml(g.order.map(t => { const f = g.firms[t]; return bilanHtml(ENG.studentView(g, f), f.diag.map(d => DIAG_LIB[d.vrai])); }).join('<div class="pbreak"></div>'));
     $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = ''; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Fermer la partie ? (elle reste sauvegardée)'; } };

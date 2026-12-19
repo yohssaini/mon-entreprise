@@ -21,7 +21,7 @@ const ENG = (() => {
   }
   const stockOn = (g, f) => !!g.options.stock && STOCKP.includes(f.pack);
   const kitPrice = (g, f, p) => r2(p.mat * GAMME[f.gamme].cout * g.mods.cout);
-  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60, PSY = 90, SEGETUDE = 70;
+  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 50, ETUDE = 40, PSY = 60, SEGETUDE = 50;
   // Segments de clientèle (métiers non simplifiés) : sensibilité au prix et préférence de gamme
   const SEGS = {
     eco: { nom: 'Petit budget', eM: 1.45, fit: { eco: 1.5, std: 1, prem: 0.5 }, repW: 0.7, attente: 'des prix bas, une prestation simple et rapide', px: 0.8 },
@@ -55,7 +55,7 @@ const ENG = (() => {
     for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
     return {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
-      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, duree: opts.duree || 480, brief: opts.brief ?? 300 },
+      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       segOpen: (() => { const one = r2(0.4 + r() * 0.2), two = r2(0.25 + r() * 0.15); return { one, two, all: r2(Math.max(0.05, 1 - one - two)) }; })(),
       segs: (() => { const e = r2(0.22 + r() * 0.18), pm = r2(0.14 + r() * 0.16); return { eco: e, prem: pm, std: r2(1 - e - pm) }; })(),
@@ -215,9 +215,9 @@ const ENG = (() => {
       }
       if (d.loan) {
         const n = Math.max(1, g.weeks - w);
-        f.loan = { capital: d.loan, reste: d.loan, mens: r2(d.loan / n), taux: 0.01, from: w };
+        f.loan = { capital: d.loan, reste: d.loan, mens: r2(d.loan / n), taux: g.options.taux || 0.02, from: w };
         c.loanCash += d.loan;
-        c.msgs.push({ t: 'rh', m: `La banque t'accorde un prêt de ${d.loan.toLocaleString('fr-FR')} €, remboursable en ${n} semaine${n > 1 ? 's' : ''} (intérêts : 1 % par semaine sur le capital restant).` });
+        c.msgs.push({ t: 'rh', m: `La banque t'accorde un prêt de ${d.loan.toLocaleString('fr-FR')} €, remboursable en ${n} semaine${n > 1 ? 's' : ''} (intérêts : ${Math.round((g.options.taux || 0.02) * 100)} % par semaine sur le capital restant).` });
       } else if (f.loan && f.loan.reste > 0) {
         const it = r2(f.loan.reste * f.loan.taux), cap = Math.min(f.loan.reste, f.loan.mens);
         f.loan.reste = r2(f.loan.reste - cap); c.cost.interets = it; c.loanCash -= cap;
@@ -293,7 +293,7 @@ const ENG = (() => {
           const S = SEGS[sid], es = e * S.eM;
           const attr = group.map(f => {
             const pr = f.prices[p.k] / p.ref;
-            const pubF = 1 + 0.3 * (1 - Math.exp(-f.pub / 350));
+            const pubF = 1 + 0.45 * (1 - Math.exp(-f.pub / 350));
             const fit = pack.simple ? GAMME[f.gamme].attr : Math.max(...acc.map(a => SEGS[a].fit[f.gamme] * (a === sid ? 1 : 0.9)));
             const repF = Math.pow(0.5 + f.rep / 100, S.repW);
             const cheapPenalty = sid === 'prem' && pr < 0.85 ? 0.75 : 1;
@@ -629,7 +629,7 @@ const ENG = (() => {
   }
   function publicView(g) {
     return {
-      code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, paused: !!g.paused, qcmWeeks: qcmWeeks(g), options: { qcm: g.options.qcm, auto: g.options.auto, guide: g.options.guide, paie: g.options.paie, duree: g.options.duree, aideCout: g.options.aideCout },
+      code: g.code, week: g.week, weeks: g.weeks, phase: g.phase, packs: g.packs, paused: !!g.paused, qcmWeeks: qcmWeeks(g), qcmOpen: qcmOpen(g), taux: g.options.taux || 0.02, options: { qcm: g.options.qcm, auto: g.options.auto, guide: g.options.guide, paie: g.options.paie, duree: g.options.duree, aideCout: g.options.aideCout },
       news: g.news, deadline: g.deadline, qcmBonus: qcmOpen(g) || (g.phase === 'brief' ? false : false), scenario: g.scenario.nom, nextEvents: g.events.filter(e => e.week === g.week).map(e => EVENEMENTS[e.id].annonce),
       board: g.order.map(t => { const f = g.firms[t]; return { t, avatar: f.avatar, mood: mood(f), nom: f.nom, student: f.student, pack: f.pack, rank: f.rank, prevRank: f.prevRank, rent: r2(rentab(f)), res: r2(f.cum.res), cash: f.cash, validated: f.validated, ca: f.results.length ? f.results[f.results.length - 1].ca : 0 }; })
     };
@@ -647,7 +647,7 @@ const ENG = (() => {
     return L.res > 0 && f.cash > 0 ? 'fier' : 'neutre';
   }
   const qcmWeeks = g => { const a = Math.max(2, Math.ceil(g.weeks * 0.45)); return g.weeks >= 6 ? [a, g.weeks - 1] : [a]; };
-  const qcmOpen = g => g.options.qcm && g.phase === 'decide' && qcmWeeks(g).includes(g.week);
+  const qcmOpen = g => g.phase === 'decide' && (g.qcmForce === g.week || (g.options.qcm && qcmWeeks(g).includes(g.week)));
 
   return { SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
