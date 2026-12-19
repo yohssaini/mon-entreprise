@@ -560,6 +560,45 @@ const ENG = (() => {
   }
 
 
+
+  // Entreprises virtuelles (simulation / démonstration enseignant)
+  const BOTS = {
+    excellent: { nom: 'Très bonne gestion', pm: 1.08, ord: 1.1, raise: 2, rep: 5, hireAt: 0.95, info: true, pub: 0 },
+    bon: { nom: 'Bonne gestion', pm: 1.02, ord: 1.0, raise: 3, rep: 5, hireAt: 1.0, info: false, pub: 100 },
+    correct: { nom: 'Gestion correcte', pm: 0.97, ord: 0.8, raise: 4, rep: 3, hireAt: 1.1, info: false, pub: 100 },
+    faible: { nom: 'Gestion faible', pm: 0.85, ord: 0.55, raise: 0, rep: 0, hireAt: 9, info: true, pub: 250 },
+    passif: { nom: 'Ne fait rien', passif: true },
+    premium: { nom: 'Haut de gamme', pm: 1.3, ord: 1.0, raise: 2, rep: 5, hireAt: 1.05, info: false, pub: 100, gamme: 'prem' },
+    eco: { nom: 'Petits prix', pm: 0.95, ord: 1.0, raise: 3, rep: 3, hireAt: 1.05, info: false, pub: 0, gamme: 'eco' }
+  };
+  function botDecision(g, f, prof) {
+    const B = BOTS[prof] || BOTS.bon; if (B.passif) return { diag: '' };
+    const pack = PK(g, f.pack), w = g.week, L = f.results[f.results.length - 1];
+    const d = { prices: {}, raises: {}, order: {}, diag: 'Décision automatique' };
+    pack.prestations.forEach(p => {
+      d.prices[p.k] = Math.round(p.ref * B.pm * 2) / 2;
+      if (stockOn(g, f)) { const cons = L ? (L.served[p.k] + (L.lost[p.k] || 0)) : p.base; d.order[p.k] = Math.max(0, Math.round(cons * B.ord * 2 - f.stock[p.k])); }
+    });
+    if (B.raise && (w === B.raise || (w > B.raise && (w - B.raise) % 4 === 0))) f.staff.forEach(s => d.raises[s.id] = B.rep);
+    if (L && L.load > B.hireAt && !f.candidates.length && f.staff.length < 5) d.annonce = true;
+    if (f.candidates.length && L && L.load > Math.min(B.hireAt, 1.2) - 0.1) d.hire = f.candidates[0].id;
+    if (!pack.simple) { if (B.gamme) d.gamme = B.gamme; if (B.pub) d.pub = (B === BOTS.faible || w % 2 === 0) ? B.pub : 0; }
+    if (B.info && (w === 2 || B === BOTS.faible)) { d.survey = true; if (!pack.simple) d.study = true; }
+    if (B === BOTS.excellent && w % 3 === 0) d.interviews = true;
+    if (f.docs && f.docs.err && (B === BOTS.excellent || B === BOTS.bon)) d.contest = true;
+    return d;
+  }
+  function addBots(g, profiles, perPack) {
+    let i = 0;
+    for (const pk of g.packs) for (let k = 0; k < perPack; k++) {
+      const prof = profiles[(i++) % profiles.length];
+      const tok = 'bot' + i + Math.random().toString(36).slice(2, 6);
+      const f = addFirm(g, tok, BOTS[prof].nom, BOTS[prof].nom + ' ' + (k + 1) + ' (' + (PACKS[pk].court || pk) + ')', pk);
+      f.bot = prof; f.paieRes = (prof === 'excellent' || prof === 'bon') ? 'ok' : 'ko';
+    }
+  }
+  function botsPlay(g) { for (const t of g.order) { const f = g.firms[t]; if (f.bot) { f.dec = botDecision(g, f, f.bot); f.validated = true; } } }
+
   // Analyse chiffrée de fin de partie : valeur, explication, conséquence à long terme, idéal, recommandation
   const COEF_MID = { coiffure: 1.4, esthetique: 1.45, prothese: 1.4, assp: 1.3, aepa: 1.3 };
   function analyse(g, f) {
@@ -745,6 +784,6 @@ const ENG = (() => {
   const qcmOnAt = (g, w) => !(g.qcmOff && g.qcmOff[w]) && ((g.qcmOn && g.qcmOn[w]) || g.qcmForce === w || (!!g.options.qcm && qcmWeeks(g).includes(w)));
   const qcmOpen = g => g.phase === 'decide' && qcmOnAt(g, g.week);
 
-  return { analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

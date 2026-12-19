@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-19.8">
+<meta name="version" content="2026-12-19.9">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -1278,6 +1278,45 @@ const ENG = (() => {
   }
 
 
+
+  // Entreprises virtuelles (simulation / démonstration enseignant)
+  const BOTS = {
+    excellent: { nom: 'Très bonne gestion', pm: 1.08, ord: 1.1, raise: 2, rep: 5, hireAt: 0.95, info: true, pub: 0 },
+    bon: { nom: 'Bonne gestion', pm: 1.02, ord: 1.0, raise: 3, rep: 5, hireAt: 1.0, info: false, pub: 100 },
+    correct: { nom: 'Gestion correcte', pm: 0.97, ord: 0.8, raise: 4, rep: 3, hireAt: 1.1, info: false, pub: 100 },
+    faible: { nom: 'Gestion faible', pm: 0.85, ord: 0.55, raise: 0, rep: 0, hireAt: 9, info: true, pub: 250 },
+    passif: { nom: 'Ne fait rien', passif: true },
+    premium: { nom: 'Haut de gamme', pm: 1.3, ord: 1.0, raise: 2, rep: 5, hireAt: 1.05, info: false, pub: 100, gamme: 'prem' },
+    eco: { nom: 'Petits prix', pm: 0.95, ord: 1.0, raise: 3, rep: 3, hireAt: 1.05, info: false, pub: 0, gamme: 'eco' }
+  };
+  function botDecision(g, f, prof) {
+    const B = BOTS[prof] || BOTS.bon; if (B.passif) return { diag: '' };
+    const pack = PK(g, f.pack), w = g.week, L = f.results[f.results.length - 1];
+    const d = { prices: {}, raises: {}, order: {}, diag: 'Décision automatique' };
+    pack.prestations.forEach(p => {
+      d.prices[p.k] = Math.round(p.ref * B.pm * 2) / 2;
+      if (stockOn(g, f)) { const cons = L ? (L.served[p.k] + (L.lost[p.k] || 0)) : p.base; d.order[p.k] = Math.max(0, Math.round(cons * B.ord * 2 - f.stock[p.k])); }
+    });
+    if (B.raise && (w === B.raise || (w > B.raise && (w - B.raise) % 4 === 0))) f.staff.forEach(s => d.raises[s.id] = B.rep);
+    if (L && L.load > B.hireAt && !f.candidates.length && f.staff.length < 5) d.annonce = true;
+    if (f.candidates.length && L && L.load > Math.min(B.hireAt, 1.2) - 0.1) d.hire = f.candidates[0].id;
+    if (!pack.simple) { if (B.gamme) d.gamme = B.gamme; if (B.pub) d.pub = (B === BOTS.faible || w % 2 === 0) ? B.pub : 0; }
+    if (B.info && (w === 2 || B === BOTS.faible)) { d.survey = true; if (!pack.simple) d.study = true; }
+    if (B === BOTS.excellent && w % 3 === 0) d.interviews = true;
+    if (f.docs && f.docs.err && (B === BOTS.excellent || B === BOTS.bon)) d.contest = true;
+    return d;
+  }
+  function addBots(g, profiles, perPack) {
+    let i = 0;
+    for (const pk of g.packs) for (let k = 0; k < perPack; k++) {
+      const prof = profiles[(i++) % profiles.length];
+      const tok = 'bot' + i + Math.random().toString(36).slice(2, 6);
+      const f = addFirm(g, tok, BOTS[prof].nom, BOTS[prof].nom + ' ' + (k + 1) + ' (' + (PACKS[pk].court || pk) + ')', pk);
+      f.bot = prof; f.paieRes = (prof === 'excellent' || prof === 'bon') ? 'ok' : 'ko';
+    }
+  }
+  function botsPlay(g) { for (const t of g.order) { const f = g.firms[t]; if (f.bot) { f.dec = botDecision(g, f, f.bot); f.validated = true; } } }
+
   // Analyse chiffrée de fin de partie : valeur, explication, conséquence à long terme, idéal, recommandation
   const COEF_MID = { coiffure: 1.4, esthetique: 1.45, prothese: 1.4, assp: 1.3, aepa: 1.3 };
   function analyse(g, f) {
@@ -1463,7 +1502,7 @@ const ENG = (() => {
   const qcmOnAt = (g, w) => !(g.qcmOff && g.qcmOff[w]) && ((g.qcmOn && g.qcmOn[w]) || g.qcmForce === w || (!!g.options.qcm && qcmWeeks(g).includes(w)));
   const qcmOpen = g => g.phase === 'decide' && qcmOnAt(g, g.week);
 
-  return { analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;
 
@@ -2231,7 +2270,13 @@ const Prof = {
           <label>Force maximale des indices du QCM<select id="ni"><option value="1">Faible : piste vague</option><option value="2">Moyenne : le domaine du problème</option><option value="3" selected>Forte : le mécanisme (jamais la solution)</option></select></label></div>
         <label class="row" style="font-weight:500"><input type="checkbox" id="np" checked style="min-height:auto;width:20px;height:20px"> Fiche de paie avec une erreur à trouver pendant le briefing</label>
         <details id="cust"><summary><b>Personnaliser les chiffres</b> (sinon : version standard)</summary><div id="custbox" class="grid" style="margin-top:10px"></div></details>
-        <button>Créer la partie</button></form>
+        <button>Créer la partie</button>
+        <details id="simd" style="margin-top:6px"><summary><b>🧪 Simulation sans élèves</b> (essayer une configuration ou faire une démonstration)</summary>
+          <div class="card" style="margin-top:10px"><p class="small mut" style="margin-top:0">Le jeu crée des entreprises virtuelles avec différents styles de gestion, avec les réglages choisis ci-dessus.</p>
+          <div class="row"><label class="small">Entreprises virtuelles par métier<select id="sbn"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label></div>
+          <div class="small" style="margin:8px 0 4px"><b>Styles de gestion</b></div><div class="row small">${Object.entries(ENG.BOTS).map(([k, b]) => `<label class="row" style="font-weight:500"><input type="checkbox" name="sbp" value="${k}" ${['excellent', 'bon', 'correct', 'faible'].includes(k) ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> ${esc(b.nom)}</label>`).join('')}</div>
+          <div class="row" style="margin-top:12px"><button type="button" id="simnow">⚡ Résultat immédiat</button><button type="button" class="sec" id="simdemo">▶ Démonstration semaine par semaine</button><button type="button" class="ghost" id="simcmp">📊 Comparer les 5 niveaux de difficulté</button></div>
+          <div id="simout"></div></div></details></form>
         <p class="small" style="margin-top:14px">Reprendre une partie sauvegardée sur un autre PC : <input type="file" id="imp" accept=".json,application/json"></p></div>
       <div class="card" style="margin-top:16px"><h3>Comment ça marche</h3><ol class="small"><li>Créez la partie : un code de 4 lettres s'affiche.</li><li>Ouvrez l'écran de projection (bouton dans le tableau de bord) et projetez-le.</li><li>Les élèves ouvrent le lien du jeu sur leur PC et tapent le code.</li><li>Lancez la partie. Chaque semaine, lancez la simulation quand le chrono est fini ou que tout le monde a validé.</li></ol>
       <p class="small mut">Gardez cet onglet ouvert pendant toute la séance : c'est lui qui fait tourner la partie. Si vous le fermez par erreur, rouvrez la page et cliquez sur « Reprendre » dans « Mes parties ».</p></div></div>`;
@@ -2258,6 +2303,30 @@ const Prof = {
       this.g.label = $('#nlab').value.trim().slice(0, 40);
       this.save(); this.open();
     });
+    const simCfg = () => {
+      const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
+      const profs = [...document.querySelectorAll('input[name=sbp]:checked')].map(x => x.value);
+      if (!packs.length || !profs.length) { $('#simout').innerHTML = '<p class="neg small">Choisis au moins un métier et un style de gestion.</p>'; return null; }
+      return { packs, profs, n: +$('#sbn').value, opts: { packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: 0, stock: $('#ns').checked, aide: +$('#na').value, diff: +$('#ndf').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, paie: false, qcm: false, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null } };
+    };
+    const mkSim = (c, extra) => {
+      const used = this.games(); let code; do { code = 'S' + Math.random().toString(36).slice(2, 5).toUpperCase(); } while (used[code]);
+      const g = ENG.newGame({ code, ...c.opts, ...(extra || {}) }); g.sim = true; g.label = '🧪 Simulation'; g.options.auto = false;
+      ENG.addBots(g, c.profs, c.n);
+      for (const f of Object.values(g.firms)) { const l = PERSOS.LIST[f.pack]; f.avatar = l[Math.floor(Math.random() * l.length)].id; }
+      g.phase = 'decide'; g.week = 1; g.deadline = null; return g;
+    };
+    $('#simnow').onclick = () => { const c = simCfg(); if (!c) return; const g = mkSim(c); while (g.phase !== 'end') { ENG.botsPlay(g); ENG.simulateWeek(g); g.week++; if (g.week > g.weeks) g.phase = 'end'; } this.g = g; this.save(); this.open(); };
+    $('#simdemo').onclick = () => { const c = simCfg(); if (!c) return; this.g = mkSim(c); this.save(); this.open(); };
+    $('#simcmp').onclick = () => {
+      const c = simCfg(); if (!c) return; const seed = Math.floor(Math.random() * 1e9); const res = {};
+      for (const diff of [1, 2, 3, 4, 5]) { const g = mkSim(c, { diff, seed }); while (g.phase !== 'end') { ENG.botsPlay(g); ENG.simulateWeek(g); g.week++; if (g.week > g.weeks) g.phase = 'end'; }
+        for (const f of Object.values(g.firms)) { const k = f.bot; (res[k] = res[k] || {})[diff] = (res[k][diff] || []).concat(ENG.rentab(f)); } }
+      const cell = a => { const v = a.reduce((x, y) => x + y, 0) / a.length; return `<td class="n ${v < 0 ? 'neg' : 'pos'}"><b>${pct(v)}</b></td>`; };
+      $('#simout').innerHTML = `<div class="scroll" style="margin-top:12px"><table><tr><th>Style de gestion</th>${[1, 2, 3, 4, 5].map(d => `<th class="n">Niveau ${d}<br><span class="tiny">${ENG.DIFF_NOMS[d]}</span></th>`).join('')}</tr>
+        ${Object.entries(res).map(([k, r]) => `<tr><td>${esc(ENG.BOTS[k].nom)}</td>${[1, 2, 3, 4, 5].map(d => cell(r[d])).join('')}</tr>`).join('')}</table></div>
+        <p class="tiny mut">Rentabilité moyenne en fin de partie (${c.opts.weeks} semaines, mêmes conditions de marché pour les 5 niveaux). Relance pour un autre tirage.</p>`;
+    };
     document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { this.g = G[b.dataset.open]; this.save(); this.open(); });
     document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const g0 = this.g; this.g = G[b.dataset.dl]; this.saveFile(); this.g = g0; });
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (b.dataset.sure) { const G2 = this.games(); delete G2[b.dataset.del]; store.set('eco-games', G2); if (store.get('eco-host')?.code === b.dataset.del) store.del('eco-host'); this.start(); } else { b.dataset.sure = 1; b.textContent = 'Confirmer ?'; b.style.color = 'var(--bad)'; } });
@@ -2272,6 +2341,7 @@ const Prof = {
     return Math.max(3, Math.min(12, w));
   },
   open() {
+    if (this.g.sim) { this.net = { send() { }, close() { } }; this.netState = 'Simulation (sans élèves)'; clearInterval(this.tick); this.tick = setInterval(() => this.onTick(), 1000); this.renderGame(); return; }
     this.netState = 'Connexion…';
     this.net = NET.host(this.g.code, {
       onMsg: (id, m) => this.onMsg(id, m),
@@ -2400,11 +2470,13 @@ const Prof = {
   runWeek() {
     const g = this.g; if (g.phase !== 'decide') return;
     if (g.paused) return;
+    ENG.botsPlay(g);
     ENG.simulateWeek(g); g.fullDeadline = null;
     g.week++;
     this.applyPlan();
     if (g.week > g.weeks) { g.phase = 'end'; g.deadline = null; }
     else { g.deadline = Date.now() + g.options.duree * 1000 + 20000 + (ENG.qcmOpen(g) ? 120000 : 0); }
+    if (g.sim) g.deadline = null;
     this.autoDone = false;
     this.save(); this.broadcastPub(); this.toScreen(true); this.renderGame();
   },
@@ -2439,7 +2511,7 @@ const Prof = {
     const sf = this.sel && g.firms[this.sel];
     ROOT.innerHTML = `<div class="prof">
       <div class="head"><div><div class="tiny mut">Code de la partie${g.label ? ' · ' + esc(g.label) : ''}</div><div class="bigcode">${esc(g.code)}</div></div>
-        <div><div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b><div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5</div></div>
+        <div>${g.sim ? '<div class="tiny mut">Simulation sans élèves</div><b class="small">Les entreprises sont jouées par l\'ordinateur. Clique sur « Lancer la semaine » pour avancer.</b>' : `<div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b>`}<div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5</div></div>
         <span style="flex:1"></span><button class="sec" id="lbshow">Classement animé</button><button class="sec" id="scr">Ouvrir l'écran de projection</button></div>
       <div class="card row" style="margin-bottom:16px">
         ${g.phase === 'lobby' ? `<b>${firms.length} entreprise(s) connectée(s)</b><button id="go">Démarrer la partie</button>` : ''}
