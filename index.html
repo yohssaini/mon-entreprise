@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-19.7">
+<meta name="version" content="2026-12-19.8">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -247,6 +247,7 @@ body.mobile .app{max-width:480px;margin:0 auto}
 .modepick{display:flex;gap:8px;margin:6px 0 2px}.modepick label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:2px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;font-weight:700;background:#fff;color:var(--ink)}.modepick input{display:none}.modepick label:has(input:checked){border-color:var(--pri);background:#e6f4f4}
 @media (max-width: 700px){body:not(.pc) .main table{font-size:13px}body:not(.pc) .main th,body:not(.pc) .main td{padding:6px 5px}body:not(.pc) .main table input{width:64px;min-height:36px;padding:4px 6px}}
 body.mobile .main table{font-size:13px}body.mobile .main th,body.mobile .main td{padding:6px 5px}body.mobile .main table input{width:64px;min-height:36px;padding:4px 6px}
+.ana{border-left:5px solid var(--line);padding:10px 12px;margin:10px 0;background:#fafafa;border-radius:8px;break-inside:avoid}.ana.ok{border-left-color:#2b8a3e}.ana.ko{border-left-color:#e8590c}.ana .anah{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:4px}.ana .anah>b{flex:1 1 220px}.ana .small{margin:3px 0}
 </style></head>
 <body><div id="root"><div class="center"><p>Chargement du jeu…</p></div></div>
 <noscript>Ce jeu a besoin de JavaScript.</noscript>
@@ -842,11 +843,11 @@ const ENG = (() => {
   }
 
   // Coût de revient unitaire (pédagogique) sur la base de la semaine
-  function coutRevient(g, f) {
+  function coutRevient(g, f, normal) {
     const pack = PK(g, f.pack);
     const salH = f.staff.reduce((s, x) => s + x.wage, 0) / Math.max(1, f.staff.length);
     const coutMin = salH * (1 + CHARGES) / 60;
-    const last = f.results[f.results.length - 1];
+    const last = normal ? null : f.results[f.results.length - 1];
     const units = last ? Math.max(1, pack.prestations.reduce((s, p) => s + last.served[p.k], 0)) : pack.prestations.reduce((s, p) => s + p.base, 0);
     const minTot = last ? pack.prestations.reduce((s, p) => s + last.served[p.k] * p.min, 0) : pack.prestations.reduce((s, p) => s + p.base * p.min, 0);
     const out = {};
@@ -1276,6 +1277,87 @@ const ENG = (() => {
     return { level: lvl + 1, text: pick(r, fresh.length ? fresh : variants), cause: d };
   }
 
+
+  // Analyse chiffrée de fin de partie : valeur, explication, conséquence à long terme, idéal, recommandation
+  const COEF_MID = { coiffure: 1.4, esthetique: 1.45, prothese: 1.4, assp: 1.3, aepa: 1.3 };
+  function analyse(g, f) {
+    const pack = PK(g, f.pack), R = f.results, out = [];
+    if (!R.length) return [];
+    const fr = v => Math.round(v).toLocaleString('fr-FR'), eu = v => fr(v) + ' €', pc = v => (Math.round(v * 10) / 10).toLocaleString('fr-FR') + ' %';
+    const n = R.length, diff = g.options.diff || 3;
+    const ideR = { 1: [15, 25], 2: [12, 22], 3: [10, 18], 4: [6, 14], 5: [4, 10] }[diff];
+    const rent = rentab(f);
+    const add = (lib, val, ideal, ok, expl, cons, reco) => out.push({ lib, val, ideal, ok, expl, cons, reco });
+    // 0. CA et résultat cumulés
+    const caPot = R.reduce((a, r) => { const dm = pack.prestations.reduce((s, p) => s + (r.dem[p.k] || 0) * p.min, 0) || 1; const ratio = Math.min(1, (r.cap || dm) / dm); return a + ratio * pack.prestations.reduce((s, p) => s + (r.dem[p.k] || 0) * p.ref, 0); }, 0);
+    add("Chiffre d'affaires cumulé (CA)", eu(f.cum.ca), `≈ ${eu(caPot)} (ton équipe pleinement occupée, au prix du marché)`, f.cum.ca >= caPot * 0.8,
+      `C'est tout l'argent payé par tes clients (hors TVA) pendant ${n} semaines, soit en moyenne ${eu(f.cum.ca / n)} par semaine. Ce n'est PAS ce que tu as gagné : il faut encore payer toutes les charges.`,
+      f.cum.ca < caPot * 0.8 ? "Un CA trop faible par rapport à la demande veut dire que des clients sont partis ailleurs (prix, attente, réputation) : sur une année, c'est un gros manque à gagner." : 'Ton entreprise attire bien la clientèle du quartier.',
+      f.cum.ca < caPot * 0.8 ? 'Sers tous les clients qui se présentent (capacité, stock) et vérifie que tes prix ne les font pas fuir.' : 'Pour aller plus loin, travaille ta marge (prix, coûts).');
+    const resW = f.cum.res / n;
+    add('Résultat cumulé (bénéfice ou perte)', eu(f.cum.res), `positif, ≈ ${eu(f.cum.ca * ideR[0] / 100)} ou plus`, f.cum.res > 0,
+      `Résultat = CA − toutes les charges (salaires, produits, loyer, publicité, études…). ${f.cum.res >= 0 ? `Tu as gagné en moyenne ${eu(resW)} par semaine.` : `Tu as perdu en moyenne ${eu(-resW)} par semaine.`}`,
+      f.cum.res < 0 ? `À ce rythme, sur une année (52 semaines), la perte atteindrait environ ${eu(-resW * 52)} : l'entreprise devrait emprunter beaucoup ou fermer.` : `À ce rythme, sur une année, le bénéfice atteindrait environ ${eu(resW * 52)}, de quoi investir ou se verser un salaire.`,
+      f.cum.res < 0 ? 'Repère tes plus grosses charges dans le compte de résultat et vérifie tes prix.' : 'Garde le contrôle des charges quand l\'activité augmente.');
+    // 1. rentabilité
+    add('Rentabilité (résultat ÷ CA)', pc(rent), `${ideR[0]} à ${ideR[1]} %`, rent >= ideR[0],
+      `Sur 100 € encaissés, il t'est resté ${(Math.round(rent * 10) / 10).toLocaleString('fr-FR')} € une fois toutes les charges payées.`,
+      rent < 0 ? "Une entreprise qui perd de l'argent chaque mois épuise sa trésorerie : au bout de quelques mois, elle ne peut plus payer ses salariés ni ses fournisseurs et doit fermer (cessation de paiements)." : rent < ideR[0] ? "Une marge trop faible ne permet pas d'investir (matériel, formation), ni de résister à un mauvais mois ou à une hausse des coûts." : "Ce niveau permet d'investir, d'augmenter les salariés et de faire face aux imprévus.",
+      rent < ideR[0] ? 'Vérifie d\'abord que chaque prix couvre le coût de revient, puis supprime les dépenses qui ne rapportent rien.' : 'Garde ce cap et surveille chaque semaine que la marge ne se dégrade pas.');
+    // 2. prix vs coût de revient
+    const cr = coutRevient(g, f, true), co = COEF_MID[f.pack] || 1.35, e2 = v => (Math.round(v * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    const lines = pack.prestations.map(p => { const c = cr[p.k].total, ideal = Math.round(c * co * 2) / 2, prix = f.prices[p.k]; return { p, c, ideal, prix, m: prix / c }; });
+    const under = lines.filter(l => l.prix < l.c);
+    add('Prix de vente final', lines.map(l => `${l.p.nom} : ${e2(l.prix)}`).join(' · '), lines.map(l => `${l.p.nom} ≈ ${e2(l.ideal)}`).join(' · '), !under.length && lines.every(l => l.m >= 1.15),
+      `Ton coût de revient pour une activité normale : ${lines.map(l => `${l.p.nom} ${(Math.round(l.c * 100) / 100).toLocaleString('fr-FR')} €`).join(', ')}. Le prix idéal = coût de revient × coefficient de la branche (≈ ${co.toLocaleString('fr-FR')}).`,
+      under.length ? "Vendre sous le coût de revient, c'est perdre de l'argent à chaque client : plus tu as de clients, plus tu perds." : "Un prix qui couvre le coût et laisse une marge permet de payer les imprévus et de dégager un bénéfice.",
+      under.length ? `Remonte en priorité : ${under.map(l => l.p.nom).join(', ')}.` : 'Compare aussi ton prix à celui des concurrents (étude de prix) avant de l\'augmenter.');
+    // 3. remplissage du planning
+    const loadAvg = R.reduce((a, r) => a + r.load, 0) / n;
+    add('Remplissage moyen du planning', pc(loadAvg * 100), '85 à 100 %', loadAvg >= 0.8 && loadAvg <= 1.02,
+      'C\'est la part du temps de travail de ton équipe utilisée par les clients.',
+      loadAvg > 1.02 ? "Au-delà de 100 %, des clients repartent, la réputation baisse et l'équipe s'épuise : à long terme, démissions et perte de clientèle." : loadAvg < 0.8 ? "Une équipe sous-occupée coûte des salaires sans rapporter de chiffre d'affaires : la rentabilité baisse." : "Ton équipe était bien occupée sans être débordée.",
+      loadAvg > 1.02 ? 'Recrute dès que le planning dépasse 95 % deux semaines de suite (il faut 2 semaines pour qu\'une recrue soit efficace).' : loadAvg < 0.8 ? 'Attire plus de clients (prix, publicité, gamme) ou évite de recruter trop tôt.' : 'Continue à surveiller ce chiffre chaque semaine.');
+    // 4. clients non servis
+    const dem = R.reduce((a, r) => a + pack.prestations.reduce((s, p) => s + (r.dem[p.k] || 0), 0), 0);
+    const lost = R.reduce((a, r) => a + pack.prestations.reduce((s, p) => s + (r.lost[p.k] || 0), 0), 0) + R.reduce((a, r) => a + (r.rupture || 0), 0);
+    const lr = dem ? lost / dem * 100 : 0;
+    const caPerdu = R.reduce((a, r) => a + pack.prestations.reduce((s, p) => s + (r.lost[p.k] || 0) * (r.prices ? r.prices[p.k] : f.prices[p.k]), 0), 0);
+    add('Clients non servis', `${fr(lost)} sur ${fr(dem)} (${pc(lr)})`, 'moins de 5 %', lr < 5,
+      `Ces clients voulaient venir mais n'ont pas pu être servis (planning plein ou rupture de stock). Cela représente environ ${eu(caPerdu)} de chiffre d'affaires perdu.`,
+      "Un client renvoyé va chez un concurrent et ne revient souvent pas : la réputation baisse et la clientèle fond semaine après semaine.",
+      lr >= 5 ? 'Anticipe : recrutement, heures supplémentaires ponctuelles et stock suffisant avant les périodes chargées.' : 'Bonne gestion de la capacité : garde une petite marge de sécurité.');
+    // 5. trésorerie
+    const minCash = Math.min(...R.map(r => r.cash)), start = pack.tresor;
+    const agios = R.reduce((a, r) => a + (r.ch.banque || 0) + (r.ch.interets || 0), 0);
+    add('Trésorerie', `finale ${eu(f.cash)} · plus bas ${eu(minCash)}`, `toujours au-dessus de 0, finale ≥ ${eu(start)}`, minCash >= 0 && f.cash >= start,
+      `C'est l'argent disponible sur le compte. Elle a varié de ${eu(start)} au départ à ${eu(f.cash)} à la fin.${agios > 0 ? ` Agios et intérêts payés : ${eu(agios)}.` : ''}`,
+      minCash < 0 ? "Un découvert qui dure coûte des agios et inquiète la banque et les fournisseurs : à long terme, la banque peut refuser les prêts et l'entreprise ne peut plus payer ses factures." : "Une trésorerie positive permet de payer à temps et d'investir.",
+      minCash < 0 ? 'Anticipe les gros achats et demande un prêt avant de passer à découvert.' : 'Garde une réserve d\'au moins deux semaines de charges.');
+    // 6. équipe
+    const motLast = R[n - 1]._true ? R[n - 1]._true.mot : 60;
+    const raised = R.filter(r => r.dsum && (r.dsum.raise || r.dsum.prime)).length;
+    add('Climat social de l\'équipe', motLast >= 60 ? 'bon' : motLast >= 45 ? 'moyen' : 'mauvais', 'bon (équipe motivée)', motLast >= 60,
+      `Tu as augmenté ou récompensé tes salariés ${raised} semaine${raised > 1 ? 's' : ''} sur ${n}.`,
+      motLast < 45 ? "Des salariés démotivés travaillent moins vite, font moins attention aux clients et finissent par démissionner : il faut alors recruter et former, ce qui coûte cher." : "Une équipe motivée est plus productive et fidélise les clients.",
+      motLast < 60 ? 'Fais des entretiens individuels pour connaître les attentes de chacun, et prévois des augmentations régulières.' : 'Continue les entretiens et récompense les efforts.');
+    // 7. réputation
+    const note = R[n - 1].note;
+    add('Réputation (note en ligne)', `${String(note).replace('.', ',')}/5`, '3/5 ou plus', note >= 3,
+      'La note résume l\'avis des clients : accueil, qualité, attente, prix.',
+      note < 2.5 ? "Une mauvaise note fait fuir les nouveaux clients pendant longtemps : la réputation remonte beaucoup plus lentement qu'elle ne baisse." : "Une bonne note attire de nouveaux clients sans dépenser en publicité.",
+      note < 3 ? 'Lis les avis chaque semaine : ils te disent ce qui ne va pas (attente, prix, accueil, qualité).' : 'Entretiens ta réputation avec une équipe motivée et un planning bien géré.');
+    // 8. stock
+    if (stockOn(g, f)) {
+      const rup = R.reduce((a, r) => a + (r.rupture || 0), 0), pertes = R.reduce((a, r) => a + (r.ch.pertes || 0) + (r.ch.stockage || 0) + (r.ch.perteFact || 0), 0);
+      add('Gestion du stock et des factures', `${fr(rup)} prestation${rup > 1 ? 's' : ''} perdue${rup > 1 ? 's' : ''} par rupture · ${eu(pertes)} de pertes`, '0 rupture, pertes < 100 €', rup === 0 && pertes < 100,
+        'Le stock doit couvrir la consommation de la semaine, car la commande n\'arrive que la semaine suivante. Les pertes regroupent produits périmés, frais de stockage et factures fausses non contestées.',
+        rup > 0 ? 'Les ruptures font perdre des clients ET de la réputation.' : pertes >= 100 ? "Le surstock immobilise de l'argent qui manque ensuite en trésorerie." : 'Stock bien maîtrisé.',
+        'Commande chaque semaine l\'équivalent de ta consommation, et vérifie bon de commande, bon de livraison et facture.');
+    }
+    return out;
+  }
+
   // Recommandations personnalisées de fin de partie
   function recos(g, f) {
     const pack = PK(g, f.pack), R = f.results, out = [];
@@ -1352,7 +1434,7 @@ const ENG = (() => {
       staff: f.staff.map(s => ({ id: s.id, nom: s.nom, wage: s.wage, wsr: s.wsr, since: s.since, newbie: s.newbie > 0 })),
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
-      loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, aide: g.options.aide ?? (g.options.guide ? 2 : 0), cr: { coutMin: coutRevient(g, f).coutMin }, recos: g.phase === 'end' ? recos(g, f) : null, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
+      loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, aide: g.options.aide ?? (g.options.guide ? 2 : 0), cr: { coutMin: coutRevient(g, f).coutMin }, recos: g.phase === 'end' ? recos(g, f) : null, analyse: g.phase === 'end' ? analyse(g, f) : null, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
       hints: f.hints, qcmDone: f.qcm.map(q => q.week), msgs: (g.msgs || []).filter(m => m.to === 'all' || m.to === f.token).slice(-20), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
       dec: f.dec
     };
@@ -1381,7 +1463,7 @@ const ENG = (() => {
   const qcmOnAt = (g, w) => !(g.qcmOff && g.qcmOff[w]) && ((g.qcmOn && g.qcmOn[w]) || g.qcmForce === w || (!!g.options.qcm && qcmWeeks(g).includes(w)));
   const qcmOpen = g => g.phase === 'decide' && qcmOnAt(g, g.week);
 
-  return { qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;
 
@@ -1501,6 +1583,12 @@ function chartSvg(R) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="${pad}" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#adb5bd"/>${bars}<polyline points="${line}" fill="none" stroke="#990f3d" stroke-width="3"/>${R.map((r, i) => `<circle cx="${pad + i * bw + bw / 2}" cy="${y(r.cash)}" r="4" fill="#990f3d"/>`).join('')}<text x="2" y="14" font-size="11" fill="#5c6670">${Math.round(mx)} €</text></svg>
     <div class="row tiny"><span><b style="color:#0d7680">■</b> Chiffre d'affaires</span><span><b style="color:#2b8a3e">■</b> Résultat</span><span><b style="color:#990f3d">●</b> Trésorerie</span></div>`;
 }
+function analyseHtml(me) {
+  if (!me.analyse || !me.analyse.length) return '';
+  return `<div class="card"><h3>Tes chiffres expliqués</h3><p class="small mut" style="margin-top:0">Pour chaque indicateur : ce que tu as obtenu, ce qu'il signifie, ce que cela donnerait à long terme dans une vraie entreprise, et le chiffre à viser dans ta situation.</p>
+    ${me.analyse.map(a => `<div class="ana ${a.ok ? 'ok' : 'ko'}"><div class="anah"><b>${a.ok ? '✅' : '⚠'} ${esc(a.lib)}</b><span><span class="tiny mut">Toi :</span> <b>${esc(a.val)}</b></span><span><span class="tiny mut">Idéal :</span> <b>${esc(a.ideal)}</b></span></div>
+      <div class="small">${esc(a.expl)}</div><div class="small"><b>À long terme :</b> ${esc(a.cons)}</div><div class="small"><b>👉 Conseil :</b> ${esc(a.reco)}</div></div>`).join('')}</div>`;
+}
 function recoHtml(me) {
   if (!me.recos || !me.recos.length) return '';
   return `<div class="card"><h3>Recommandations personnalisées</h3>${me.recos.map(r => `<div class="msg ${r.kind === '+' ? '' : 'news'}" style="margin:6px 0">${r.kind === '+' ? '✅' : '👉'} ${r.m}</div>`).join('')}</div>`;
@@ -1512,6 +1600,7 @@ function bilanHtml(me, extra) {
   return `<div class="bilan"><div class="row" style="justify-content:space-between;align-items:center"><div><h1 style="margin:0">Bilan : ${esc(me.nom)}</h1><p class="mut" style="margin:4px 0 0">${esc(me.student)} · ${esc(pack.nom)} · classement final : <b>${me.rank || '–'}e sur ${me.n}</b></p></div>${me.avatar ? PERSOS.draw(me.avatar, me.mood, 80) : ''}</div>
     <div class="kpis"><div class="kpi"><span>CA cumulé</span><b>${eur(me.cum.ca)}</b></div><div class="kpi"><span>Résultat cumulé</span><b class="${me.cum.res >= 0 ? 'pos' : 'neg'}">${eur(me.cum.res)}</b></div><div class="kpi"><span>Rentabilité</span><b>${pct(rent)}</b></div><div class="kpi"><span>Trésorerie finale</span><b>${eur(me.cash)}</b></div></div>
     <div class="card"><h3>Évolution</h3>${chartSvg(me.results)}</div>
+    ${analyseHtml(me)}
     ${recoHtml(me)}
     <div class="card"><h3>Semaine par semaine</h3><table><tr><th>Sem.</th><th class="n">CA</th><th class="n">Charges</th><th class="n">Résultat</th><th class="n">Trésorerie</th><th class="n">Planning</th><th class="n">Non servis</th><th>Mon diagnostic</th>${extra ? '<th>Vrai problème</th>' : ''}</tr>
     ${me.results.map((r, i) => `<tr><td>${r.week}</td><td class="n">${eur(r.ca)}</td><td class="n">${eur(r.charges)}</td><td class="n ${r.res < 0 ? 'neg' : ''}">${eur(r.res)}</td><td class="n">${eur(r.cash)}</td><td class="n">${Math.round(r.load * 100)} %</td><td class="n">${lost(r)}</td><td class="small">${esc(me.diag[i]?.text || '')}</td>${extra ? `<td class="small">${esc(extra[i] || '')}</td>` : ''}</tr>`).join('')}</table></div>
@@ -2070,6 +2159,7 @@ const Student = {
       <h1>Partie terminée</h1><p style="font-size:20px">Classement final : <b>${me.rank}e sur ${me.n}</b></p><p><button id="prt">🖨 Imprimer mon bilan</button></p>
       <div class="kpis"><div class="kpi"><span>CA cumulé</span><b>${eur(me.cum.ca)}</b></div><div class="kpi"><span>Résultat cumulé</span><b class="${me.cum.res >= 0 ? 'pos' : 'neg'}">${eur(me.cum.res)}</b></div><div class="kpi"><span>Rentabilité</span><b>${pct(rent)}</b></div><div class="kpi"><span>Trésorerie finale</span><b>${eur(me.cash)}</b></div></div>
       <div class="card"><h3>Évolution</h3>${this.chart()}</div>
+      ${analyseHtml(me)}
       ${recoHtml(me)}
       <div class="card"><h3>Bilan : réponds sur ta copie</h3><ol>
         <li>À quel moment ton entreprise a-t-elle connu sa première vraie difficulté ? Quel signe aurais-tu pu voir plus tôt ?</li>

@@ -22,6 +22,12 @@ function chartSvg(R) {
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="${pad}" x2="${W}" y1="${y(0)}" y2="${y(0)}" stroke="#adb5bd"/>${bars}<polyline points="${line}" fill="none" stroke="#990f3d" stroke-width="3"/>${R.map((r, i) => `<circle cx="${pad + i * bw + bw / 2}" cy="${y(r.cash)}" r="4" fill="#990f3d"/>`).join('')}<text x="2" y="14" font-size="11" fill="#5c6670">${Math.round(mx)} €</text></svg>
     <div class="row tiny"><span><b style="color:#0d7680">■</b> Chiffre d'affaires</span><span><b style="color:#2b8a3e">■</b> Résultat</span><span><b style="color:#990f3d">●</b> Trésorerie</span></div>`;
 }
+function analyseHtml(me) {
+  if (!me.analyse || !me.analyse.length) return '';
+  return `<div class="card"><h3>Tes chiffres expliqués</h3><p class="small mut" style="margin-top:0">Pour chaque indicateur : ce que tu as obtenu, ce qu'il signifie, ce que cela donnerait à long terme dans une vraie entreprise, et le chiffre à viser dans ta situation.</p>
+    ${me.analyse.map(a => `<div class="ana ${a.ok ? 'ok' : 'ko'}"><div class="anah"><b>${a.ok ? '✅' : '⚠'} ${esc(a.lib)}</b><span><span class="tiny mut">Toi :</span> <b>${esc(a.val)}</b></span><span><span class="tiny mut">Idéal :</span> <b>${esc(a.ideal)}</b></span></div>
+      <div class="small">${esc(a.expl)}</div><div class="small"><b>À long terme :</b> ${esc(a.cons)}</div><div class="small"><b>👉 Conseil :</b> ${esc(a.reco)}</div></div>`).join('')}</div>`;
+}
 function recoHtml(me) {
   if (!me.recos || !me.recos.length) return '';
   return `<div class="card"><h3>Recommandations personnalisées</h3>${me.recos.map(r => `<div class="msg ${r.kind === '+' ? '' : 'news'}" style="margin:6px 0">${r.kind === '+' ? '✅' : '👉'} ${r.m}</div>`).join('')}</div>`;
@@ -33,6 +39,7 @@ function bilanHtml(me, extra) {
   return `<div class="bilan"><div class="row" style="justify-content:space-between;align-items:center"><div><h1 style="margin:0">Bilan : ${esc(me.nom)}</h1><p class="mut" style="margin:4px 0 0">${esc(me.student)} · ${esc(pack.nom)} · classement final : <b>${me.rank || '–'}e sur ${me.n}</b></p></div>${me.avatar ? PERSOS.draw(me.avatar, me.mood, 80) : ''}</div>
     <div class="kpis"><div class="kpi"><span>CA cumulé</span><b>${eur(me.cum.ca)}</b></div><div class="kpi"><span>Résultat cumulé</span><b class="${me.cum.res >= 0 ? 'pos' : 'neg'}">${eur(me.cum.res)}</b></div><div class="kpi"><span>Rentabilité</span><b>${pct(rent)}</b></div><div class="kpi"><span>Trésorerie finale</span><b>${eur(me.cash)}</b></div></div>
     <div class="card"><h3>Évolution</h3>${chartSvg(me.results)}</div>
+    ${analyseHtml(me)}
     ${recoHtml(me)}
     <div class="card"><h3>Semaine par semaine</h3><table><tr><th>Sem.</th><th class="n">CA</th><th class="n">Charges</th><th class="n">Résultat</th><th class="n">Trésorerie</th><th class="n">Planning</th><th class="n">Non servis</th><th>Mon diagnostic</th>${extra ? '<th>Vrai problème</th>' : ''}</tr>
     ${me.results.map((r, i) => `<tr><td>${r.week}</td><td class="n">${eur(r.ca)}</td><td class="n">${eur(r.charges)}</td><td class="n ${r.res < 0 ? 'neg' : ''}">${eur(r.res)}</td><td class="n">${eur(r.cash)}</td><td class="n">${Math.round(r.load * 100)} %</td><td class="n">${lost(r)}</td><td class="small">${esc(me.diag[i]?.text || '')}</td>${extra ? `<td class="small">${esc(extra[i] || '')}</td>` : ''}</tr>`).join('')}</table></div>
@@ -591,6 +598,7 @@ const Student = {
       <h1>Partie terminée</h1><p style="font-size:20px">Classement final : <b>${me.rank}e sur ${me.n}</b></p><p><button id="prt">🖨 Imprimer mon bilan</button></p>
       <div class="kpis"><div class="kpi"><span>CA cumulé</span><b>${eur(me.cum.ca)}</b></div><div class="kpi"><span>Résultat cumulé</span><b class="${me.cum.res >= 0 ? 'pos' : 'neg'}">${eur(me.cum.res)}</b></div><div class="kpi"><span>Rentabilité</span><b>${pct(rent)}</b></div><div class="kpi"><span>Trésorerie finale</span><b>${eur(me.cash)}</b></div></div>
       <div class="card"><h3>Évolution</h3>${this.chart()}</div>
+      ${analyseHtml(me)}
       ${recoHtml(me)}
       <div class="card"><h3>Bilan : réponds sur ta copie</h3><ol>
         <li>À quel moment ton entreprise a-t-elle connu sa première vraie difficulté ? Quel signe aurais-tu pu voir plus tôt ?</li>
