@@ -192,7 +192,7 @@ const Student = {
   },
   defaultDec() {
     const me = this.me;
-    return { prices: { ...me.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: me.ot || 0, training: null, pub: 0, gamme: me.gamme, horaires: me.horaires, survey: false, interviews: false, study: false, psy: false, order: {}, contest: false, loan: 0, diag: '' };
+    return { prices: { ...me.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: me.ot || 0, training: null, pub: 0, gamme: me.gamme, horaires: me.horaires, survey: false, interviews: false, study: false, segstudy: false, psy: false, order: {}, contest: false, loan: 0, diag: '' };
   },
   pack() { const b = PACKS[this.me.pack], k = this.me.pk; if (!k) return b; return { ...b, salaire: k.salaire, tresor: k.tresor, prestations: b.prestations.map(p => ({ ...p, ref: k.refs[p.k] ?? p.ref })) }; },
   renderShell() {
@@ -268,7 +268,7 @@ const Student = {
   estCost() {
     const d = this.dec, me = this.me; let c = 0;
     for (const v of Object.values(d.primes)) c += v * (1 + ENG.CHARGES);
-    if (d.annonce) c += ENG.ANNONCE; if (d.training) c += ENG.FORMATION; c += d.pub || 0; if (d.survey) c += ENG.ENQUETE; if (d.study) c += ENG.ETUDE; if (d.psy) c += ENG.PSY;
+    if (d.annonce) c += ENG.ANNONCE; if (d.training) c += ENG.FORMATION; c += d.pub || 0; if (d.survey) c += ENG.ENQUETE; if (d.study) c += ENG.ETUDE; if (d.segstudy) c += ENG.SEGETUDE; if (d.psy) c += ENG.PSY;
     for (const id of d.fire) { const s = me.staff.find(x => x.id === id); if (s) c += s.wage * 70; }
     return c;
   },
@@ -451,11 +451,11 @@ const Student = {
       ${pack.simple ? '' : `<div class="opt"><span>Heures supplémentaires pour toute l'équipe (payées +25 %)</span><div class="choices">${[0, 4, 8].map(v => `<label class="choice"><input type="radio" name="ot" data-k="ot" value="${v}" ${d.ot == v ? 'checked' : ''}>${v ? '+' + v + ' h / semaine' : 'Aucune'}</label>`).join('')}</div></div>`}</div>`;
   },
   tab_com() {
-    const d = this.dec;
+    const d = this.dec, me = this.me;
     const ch = (k, opts) => `<div class="choices">${opts.map(([v, l]) => `<label class="choice"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${d[k] == v ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
     return `<h2>Commercial</h2>
       <div class="card opt"><h3>Publicité cette semaine</h3><p class="small mut">Affiches, réseaux sociaux, flyers…</p>${ch('pub', [[0, 'Aucune'], [100, '100 €'], [250, '250 €'], [500, '500 €']])}</div>
-      <div class="card opt"><h3>Gamme de produits</h3><p class="small mut">Économique : produits 30 % moins chers. Premium : produits 45 % plus chers.</p>${ch('gamme', [['eco', 'Économique'], ['std', 'Standard'], ['prem', 'Premium']])}</div>
+      <div class="card opt"><h3>Gamme de produits</h3><p class="small mut">Économique : produits 30 % moins chers. Premium : produits 45 % plus chers. Chaque gamme n'attire pas la même clientèle : le quartier compte des petits budgets, une clientèle classique et une clientèle exigeante. ${me.aide >= 1 ? 'Ton prix doit être cohérent avec ta gamme.' : ''} L'étude de marché (onglet Études) te dit qui vit dans le quartier.</p>${ch('gamme', [['eco', 'Économique'], ['std', 'Standard'], ['prem', 'Premium']])}</div>
       <div class="card opt"><h3>Horaires d'ouverture</h3>${ch('horaires', [['normal', 'Horaires normaux'], ['elargi', 'Horaires élargis (soirée et samedi)']])}</div>`;
   },
   orderTotal() {
@@ -506,7 +506,8 @@ const Student = {
     const me = this.me, d = this.dec, pack = this.pack();
     const infos = me.results.slice().reverse().map(r => {
       const i = r.info || {}; const out = [];
-      if (i.survey) out.push(`<div class="msg"><b>Enquête de satisfaction (S${r.week})</b> : note ${i.survey.note.toLocaleString('fr-FR')}/10. Principaux retours : ${i.survey.raisons.map(esc).join(', ')}.</div>`);
+      if (i.survey) out.push(`<div class="msg"><b>Enquête de satisfaction (S${r.week})</b> : note ${i.survey.note.toLocaleString('fr-FR')}/10. Principaux retours : ${i.survey.raisons.map(esc).join(', ')}.${i.survey.mix ? `<br>Tes clients cette semaine : ${i.survey.mix.map(x => `${esc(x.nom)} ${x.part} %`).join(' · ')}.` : ''}</div>`);
+      if (i.segments) out.push(`<div class="msg"><b>Étude de marché : la clientèle du quartier (S${r.week})</b>${i.segments.map(x => `<div style="margin-top:6px"><b>${esc(x.nom)} : ${x.part} %</b> des clients. Attend ${esc(x.attente)}. Prix habituel : ${pack.prestations.map(p => `${esc(p.nom)} ≈ ${eur(x.prix[p.k], 2)}`).join(', ')}.</div>`).join('')}</div>`);
       if (i.interviews) out.push(`<div class="msg"><b>Entretiens individuels (S${r.week})</b><br>${i.interviews.map(x => `${esc(x.nom)} : <b>${esc(x.humeur)}</b>. Souhaite surtout ${esc(x.souhait)}.`).join('<br>')}</div>`);
       if (i.psy) out.push(`<div class="msg"><b>Étude du prix psychologique (S${r.week})</b>${pack.prestations.map(p => { const x = i.psy[p.k]; return `<div style="margin-top:6px">${esc(p.nom)} : sous <b>${eur(x.bas, 2)}</b>, les clients doutent de la qualité · prix le plus accepté ≈ <b>${eur(x.prix, 2)}</b> · au-dessus de <b>${eur(x.haut, 2)}</b>, la plupart trouvent ça trop cher.</div>`; }).join('')}</div>`);
       if (i.study) out.push(`<div class="msg"><b>Étude des prix du marché (S${r.week})</b><br>${pack.prestations.map(p => `${esc(p.nom)} : prix moyen ${eur(i.study[p.k], 2)}`).join('<br>')}</div>`);
@@ -514,7 +515,8 @@ const Student = {
     }).join('');
     return `<h2>Études et informations</h2><p class="mut">S'informer coûte, mais décider à l'aveugle coûte souvent plus cher. Les résultats arrivent avec ceux de la semaine.</p>
       <div class="card opt"><label class="row"><input type="checkbox" data-k="survey" ${d.survey ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Enquête de satisfaction clients (${ENG.ENQUETE} €)</label>
-      ${pack.simple ? '' : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude des prix des concurrents (${ENG.ETUDE} €)</label>`}
+      ${pack.simple ? '' : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude des prix des concurrents (${ENG.ETUDE} €)</label>
+      <label class="row"><input type="checkbox" data-k="segstudy" ${d.segstudy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude de marché : les types de clientèle du quartier et leurs attentes (${ENG.SEGETUDE} €)</label>`}
       <label class="row"><input type="checkbox" data-k="psy" ${d.psy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude du prix psychologique dans le quartier (${ENG.PSY} €) : à quel prix les clients achètent le plus volontiers</label>
       <label class="row"><input type="checkbox" data-k="interviews" ${d.interviews ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Entretiens individuels avec les salariés (gratuit, 1 h de travail en moins par salarié)</label></div>
       <h3 style="margin-top:18px">Informations obtenues</h3>${infos || '<p class="mut">Aucune pour l\'instant.</p>'}`;

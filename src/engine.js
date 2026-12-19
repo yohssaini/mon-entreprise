@@ -21,7 +21,14 @@ const ENG = (() => {
   }
   const stockOn = (g, f) => !!g.options.stock && STOCKP.includes(f.pack);
   const kitPrice = (g, f, p) => r2(p.mat * GAMME[f.gamme].cout * g.mods.cout);
-  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60, PSY = 90;
+  const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 80, ETUDE = 60, PSY = 90, SEGETUDE = 70;
+  // Segments de clientèle (métiers non simplifiés) : sensibilité au prix et préférence de gamme
+  const SEGS = {
+    eco: { nom: 'Petit budget', eM: 1.45, fit: { eco: 1.3, std: 1, prem: 0.55 }, repW: 0.7, attente: 'des prix bas, une prestation simple et rapide', px: 0.8 },
+    std: { nom: 'Clientèle classique', eM: 1, fit: { eco: 0.85, std: 1, prem: 1.05 }, repW: 1, attente: 'un bon rapport qualité-prix', px: 1 },
+    prem: { nom: 'Clientèle exigeante', eM: 0.4, fit: { eco: 0.3, std: 0.7, prem: 1.8 }, repW: 1.5, attente: 'des produits haut de gamme, un accueil soigné, une équipe motivée ; le prix compte peu', px: 1.4 }
+  };
+  const segsOf = g => g.segs || { eco: 0.3, std: 0.5, prem: 0.2 };
 
   function newGame(opts) {
     const seed = opts.seed ?? Math.floor(Math.random() * 1e9);
@@ -38,6 +45,7 @@ const ENG = (() => {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
       custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, duree: opts.duree || 480, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
+      segs: (() => { const e = r2(0.22 + r() * 0.18), pm = r2(0.14 + r() * 0.16); return { eco: e, prem: pm, std: r2(1 - e - pm) }; })(),
       events: auto, mods: { cout: 1, lowcost: false, smic: 1 }, news: [],
       firms: {}, order: [], history: [], deadline: null
     };
@@ -110,7 +118,7 @@ const ENG = (() => {
   }
 
   function defaultDec(f) {
-    return { prices: { ...f.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: 0, training: null, pub: 0, gamme: f.gamme, horaires: f.horaires, survey: false, interviews: false, study: false, psy: false, order: {}, contest: false, loan: 0, diag: '' };
+    return { prices: { ...f.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: 0, training: null, pub: 0, gamme: f.gamme, horaires: f.horaires, survey: false, interviews: false, study: false, segstudy: false, psy: false, order: {}, contest: false, loan: 0, diag: '' };
   }
 
   function sanitizeDec(g, f, d) {
@@ -132,7 +140,7 @@ const ENG = (() => {
       out.pub = [0, 100, 250, 500].includes(+d.pub) ? +d.pub : 0;
       if (GAMME[d.gamme]) out.gamme = d.gamme;
       if (['normal', 'elargi'].includes(d.horaires)) out.horaires = d.horaires;
-      out.survey = !!d.survey; out.study = !!d.study;
+      out.survey = !!d.survey; out.study = !!d.study; out.segstudy = !!d.segstudy;
     } else { out.survey = !!d.survey; }
     out.diag = String(d.diag || '').slice(0, 300);
     return out;
@@ -235,6 +243,7 @@ const ENG = (() => {
       if (d.annonce) c.cost.recrut += ANNONCE;
       if (d.survey) c.cost.enquetes += ENQUETE;
       if (d.study) c.cost.enquetes += ETUDE;
+      if (d.segstudy) c.cost.enquetes += SEGETUDE;
       if (d.psy) c.cost.enquetes += PSY;
       // absences
       const sickIdx = sick && f.staff.length ? Math.floor(r() * f.staff.length) : -1;
@@ -265,17 +274,27 @@ const ENG = (() => {
         const ratios = group.map(f => f.prices[p.k] / p.ref).concat([vPrice / p.ref, p.ref * (1 + 0.01 * (w - 1)) / p.ref]);
         const avgRatio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
         const total = n * p.base * curve * g.scenario.dem * demMult * Math.pow(avgRatio, -0.6);
-        const attr = group.map(f => {
-          const pr = f.prices[p.k] / p.ref;
-          const pubF = 1 + 0.3 * (1 - Math.exp(-f.pub / 350));
-          return Math.pow(pr, -e) * (0.5 + f.rep / 100) * pubF * (f.horaires === 'elargi' ? 1.08 : 1) * GAMME[f.gamme].attr;
-        });
-        const vAttr = [Math.pow(vPrice / p.ref, -e) * 1.0 * (g.mods.lowcost ? 0.92 : 1), Math.pow(1 + 0.01 * (w - 1), -e) * 1.02];
-        const sum = attr.reduce((a, b) => a + b, 0) + vAttr[0] + vAttr[1];
-        group.forEach((f, i) => {
-          const c = ctx[f.token]; c.dem = c.dem || {};
-          c.dem[p.k] = total * attr[i] / sum * (0.95 + c.r() * 0.1);
-        });
+        const segList = pack.simple ? [['std', 1]] : Object.entries(segsOf(g));
+        const vRatio = [vPrice / p.ref, 1 + 0.01 * (w - 1)];
+        for (const [sid, share] of segList) {
+          const S = SEGS[sid], es = e * S.eM;
+          const attr = group.map(f => {
+            const pr = f.prices[p.k] / p.ref;
+            const pubF = 1 + 0.3 * (1 - Math.exp(-f.pub / 350));
+            const fit = pack.simple ? GAMME[f.gamme].attr : S.fit[f.gamme];
+            const repF = Math.pow(0.5 + f.rep / 100, S.repW);
+            const cheapPenalty = sid === 'prem' && pr < 0.85 ? 0.75 : 1;
+            return Math.pow(pr, -es) * repF * pubF * (f.horaires === 'elargi' ? 1.08 : 1) * fit * cheapPenalty;
+          });
+          const vAttr = [Math.pow(vRatio[0], -es) * (g.mods.lowcost ? 0.92 : 1) * (pack.simple ? 1 : S.fit[g.mods.lowcost ? 'eco' : 'std']), Math.pow(vRatio[1], -es) * 1.02 * (pack.simple ? 1 : S.fit.std)];
+          const sum = attr.reduce((a, b) => a + b, 0) + vAttr[0] + vAttr[1];
+          group.forEach((f, i) => {
+            const c = ctx[f.token]; c.dem = c.dem || {}; c.seg = c.seg || {};
+            const v = total * share * attr[i] / sum;
+            c.dem[p.k] = (c.dem[p.k] || 0) + v; c.seg[sid] = (c.seg[sid] || 0) + v;
+          });
+        }
+        group.forEach(f => { const c = ctx[f.token]; c.dem[p.k] *= (0.95 + c.r() * 0.1); });
         g._mkt = g._mkt || {}; g._mkt[p.k] = r2((group.reduce((s, f) => s + f.prices[p.k], 0) + vPrice + p.ref * (1 + 0.01 * (w - 1))) / n);
       }
     }
@@ -390,14 +409,16 @@ const ENG = (() => {
       }
       if (d.interviews) info.interviews = f.staff.map(s => ({ nom: s.nom, humeur: humeur(s.mot + s.boost), souhait: SOUHAITS[s.wish] }));
       if (d.study) info.study = Object.fromEntries(pack.prestations.map(p => [p.k, g._mkt[p.k]]));
+      if (d.segstudy && !pack.simple) { const sg = segsOf(g); info.segments = Object.entries(SEGS).map(([k, S]) => ({ k, nom: S.nom, part: Math.round(sg[k] * 100), attente: S.attente, prix: Object.fromEntries(pack.prestations.map(p => [p.k, Math.round(p.ref * S.px * 2) / 2])) })); }
+      if (d.survey && !pack.simple && c.seg) { const tot = Object.values(c.seg).reduce((a, b) => a + b, 0) || 1; info.survey.mix = Object.entries(SEGS).map(([k, S]) => ({ nom: S.nom, part: Math.round((c.seg[k] || 0) / tot * 100) })); }
       if (d.psy) info.psy = Object.fromEntries(pack.prestations.map(p => { const c0 = p.ref * (1 + 0.01 * w) * (0.97 + r() * 0.06); const hi = g.scenario.sens >= 2.8 ? 1.12 : 1.22; return [p.k, { bas: r2(Math.round(c0 * 0.72 * 2) / 2), prix: r2(Math.round(c0 * 2) / 2), haut: r2(Math.round(c0 * hi * 2) / 2) }]; }));
       // candidats
       if (d.annonce) f.candidates = mkCandidates(g, f, r);
       const result = {
         week: w, dem, served, lost, ca: r2(ca), ch, charges: r2(charges), res: r2(res), cash: f.cash,
         load: r2(load), cap: Math.round(c.cap), rupture, loanCash: r2(c.loanCash), stock: sOn ? stockInfo : null, paidSupplier: r2(c.stockCash), cashFlow: r2(cashFlow), lostRatio: r2(lostRatio), avis, signals, msgs: c.msgs, info,
-        note: r2(Math.round((repBefore / 20) * 2) / 2), staffN: f.staff.length, prices: { ...f.prices },
-        dsum: { raise: Object.keys(d.raises).length, prime: Object.keys(d.primes).length, hire: !!c.hired, fire: d.fire.length, pub: d.pub, ot: d.ot, training: !!d.training, info: !!(d.survey || d.study || d.psy || d.interviews), order: Object.values(d.order).reduce((a, b) => a + b, 0), loan: d.loan, contest: d.contest },
+        note: r2(Math.round((repBefore / 20) * 2) / 2), staffN: f.staff.length, prices: { ...f.prices }, gamme: f.gamme,
+        dsum: { raise: Object.keys(d.raises).length, prime: Object.keys(d.primes).length, hire: !!c.hired, fire: d.fire.length, pub: d.pub, ot: d.ot, training: !!d.training, info: !!(d.survey || d.study || d.psy || d.interviews || d.segstudy), order: Object.values(d.order).reduce((a, b) => a + b, 0), loan: d.loan, contest: d.contest, seg: d.segstudy },
         _true: { mot: r2(avgMot), rep: f.rep, sat: r2(sat), fat: r2(avgFat), quality: r2(quality), pr: r2(pr) }
       };
       f.results.push(result);
@@ -539,6 +560,13 @@ const ENG = (() => {
     if (lostW.length) add(8, '-', `Des clients sont repartis faute de place ${wl(lostW)} (planning plein). ${hires.length ? `Tu as recruté ${wl(hires)}` : "Tu n'as pas recruté"} : un recrutement demande une annonce, puis une semaine d'adaptation. Il faut l'anticiper dès que le planning dépasse 95 %.`);
     const idle = R.filter(r => r.load < 0.6).map(r => r.week);
     if (idle.length >= 2) add(6, '-', `Ton équipe était sous-occupée ${wl(idle)} (planning sous 60 %). Trop de salariés pour l'activité : soit attirer des clients (prix, publicité), soit ne pas recruter.`);
+    // gamme / segment
+    if (!pack.simple) {
+      const prem = R.filter(r => r.gamme === 'prem').length, avgP = avgPr;
+      if (prem >= R.length / 2 && avgP < 1.1) add(6, '-', 'Tu étais en <b>gamme premium</b> avec des prix proches du marché : tu payais des produits chers sans les faire payer. La clientèle exigeante accepte des prix plus élevés.');
+      if (prem >= R.length / 2 && avgP >= 1.15 && f.cum.res > 0) add(3, '+', 'Ton positionnement haut de gamme (produits premium et prix élevés) était cohérent.');
+      if (!R.some(r => r.dsum && r.dsum.seg)) add(3, '-', "L'étude de marché par segment t'aurait montré quelles clientèles vivent dans le quartier et ce qu'elles attendent.");
+    }
     // stock
     const rup = R.filter(r => r.rupture > 0).map(r => r.week);
     if (rup.length) add(8, '-', `<b>Rupture de stock</b> ${wl(rup)} : des clients n'ont pas pu être servis. Commande chaque semaine environ ce que tu consommes, la livraison arrive la semaine suivante.`);
@@ -608,6 +636,6 @@ const ENG = (() => {
   const qcmWeeks = g => { const a = Math.max(2, Math.ceil(g.weeks * 0.45)); return g.weeks >= 6 ? [a, g.weeks - 1] : [a]; };
   const qcmOpen = g => g.options.qcm && g.phase === 'decide' && qcmWeeks(g).includes(g.week);
 
-  return { recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;

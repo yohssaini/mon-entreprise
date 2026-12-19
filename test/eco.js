@@ -1,10 +1,10 @@
 const ENG = require('../src/engine.js');
-const mk = (pm, raiseW) => (g,f,w) => { const pk=ENG.PK(g,f.pack); const d={prices:{},raises:{},order:{}};
+const mk = (pm, raiseW, gamme='std') => (g,f,w) => { const pk=ENG.PK(g,f.pack); const d={prices:{},raises:{},order:{},gamme};
   pk.prestations.forEach(p=>{ d.prices[p.k]=p.ref*pm; if(ENG.stockOn(g,f)) d.order[p.k]=Math.max(0,Math.round(p.base*1.2*(w<8?2:1)-f.stock[p.k]));});
   if(w===raiseW) f.staff.forEach(s=>d.raises[s.id]=5);
   const last=f.results.at(-1); if(last && last.load>1.05 && !f.candidates.length && f.staff.length<4) d.annonce=true; if(f.candidates.length) d.hire=f.candidates[0].id;
   return d; };
-const S = { passif:(g,f,w)=>({}), p85stock:mk(0.85,99), p85raise:mk(0.85,2), p100noraise:mk(1,99), p100:mk(1,2), p110:mk(1.1,2), p120:mk(1.2,2), p135:mk(1.35,2), p150:mk(1.5,2) };
+const S = { passif:(g,f,w)=>({}), p100:mk(1,2), p110:mk(1.1,2), p120:mk(1.2,2), p135:mk(1.35,2), p150:mk(1.5,2), prem130:mk(1.3,2,'prem'), prem150:mk(1.5,2,'prem'), prem110:mk(1.1,2,'prem'), eco85:mk(0.85,2,'eco'), eco95:mk(0.95,2,'eco') };
 for (const pack of ['coiffure','esthetique','prothese','assp','aepa']) {
  const agg={};
  for (let seed=1; seed<=6; seed++){
