@@ -795,15 +795,19 @@ const Prof = {
     const rows = [];
     for (let w = from; w <= g.weeks; w++) {
       const P = (g.plan || {})[w] || {}; const evs = g.events.filter(e => e.week === w);
-      const cur = P.ev === 'rnd' ? 'rnd' : evs.length ? evs[0].id : '';
+      const man = evs.find(e => e.manual);
+      const cur = P.ev === 'rnd' ? 'rnd' : P.ev === 'none' ? '' : man ? man.id : 'auto';
+      const autoEv = (g.autoEvents || g.events.filter(e => !e.manual)).filter(e => e.week === w).map(e => EVENEMENTS[e.id].nom);
+      const qa = (g.qcmOn && g.qcmOn[w]) ? 'oui' : (g.qcmOff && g.qcmOff[w]) ? 'non' : 'auto';
+      const qPlanned = !!g.options.qcm && ENG.qcmWeeks(g).includes(w);
       rows.push(`<tr><td><b>Semaine ${w}</b></td>
-        <td><select data-pev="${w}"><option value="" ${cur === '' ? 'selected' : ''}>Aucun évènement</option><option value="rnd" ${cur === 'rnd' ? 'selected' : ''}>🎲 Au hasard (tiré au début de la semaine)</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(e.nom)}</option>`).join('')}</select>${evs.length && !evs[0].manual ? '<div class="tiny mut">prévu par le scénario</div>' : ''}</td>
-        <td style="text-align:center"><input type="checkbox" data-pq="${w}" ${ENG.qcmOnAt(g, w) ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"></td>
+        <td><select data-pev="${w}"><option value="auto" ${cur === 'auto' ? 'selected' : ''}>⚙ Automatique (le jeu décide)</option><option value="" ${cur === '' ? 'selected' : ''}>Aucun évènement</option><option value="rnd" ${cur === 'rnd' ? 'selected' : ''}>🎲 Au hasard (tiré au début de la semaine)</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(e.nom)}</option>`).join('')}</select>${cur === 'auto' ? `<div class="tiny mut">${autoEv.length ? 'Prévu par le jeu : ' + autoEv.map(esc).join(', ') : 'Le jeu ne prévoit rien cette semaine'}</div>` : ''}</td>
+        <td><select data-pq="${w}"><option value="auto" ${qa === 'auto' ? 'selected' : ''}>⚙ Automatique (${qPlanned ? 'oui' : 'non'})</option><option value="oui" ${qa === 'oui' ? 'selected' : ''}>Oui</option><option value="non" ${qa === 'non' ? 'selected' : ''}>Non</option></select></td>
         <td><input data-pm="${w}" maxlength="300" value="${esc(P.msg || '')}" placeholder="Message affiché au début de la semaine (facultatif)" style="width:100%"></td></tr>`);
     }
     return `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3 style="margin-top:0">📅 Préparer les semaines suivantes</h3>
-      ${rows.length ? `<div class="scroll"><table><tr><th>Semaine</th><th>Évènement</th><th>QCM (+2 min)</th><th>Message à toute la classe</th></tr>${rows.join('')}</table></div>` : '<p class="mut">Plus de semaine à préparer.</p>'}
-      <p class="tiny mut" style="margin-bottom:0">Les changements sont enregistrés tout de suite. Les élèves ne voient l'évènement qu'au début de la semaine concernée. Pour la semaine en cours, utilise les boutons du haut.</p></div>`;
+      ${rows.length ? `<div class="scroll"><table><tr><th>Semaine</th><th>Évènement</th><th>QCM (+2 min si oui)</th><th>Message à toute la classe</th></tr>${rows.join('')}</table></div>` : '<p class="mut">Plus de semaine à préparer.</p>'}
+      <p class="tiny mut" style="margin-bottom:0">Par défaut tout est en « Automatique » : le jeu décide comme prévu. Les changements sont enregistrés tout de suite. Les élèves ne voient l'évènement qu'au début de la semaine concernée. Pour la semaine en cours, utilise les boutons du haut.</p></div>`;
   },
   startWeek1() { const g = this.g; if (g.phase !== 'brief' || g.paused) return; g.phase = 'decide'; this.applyPlan(); g.deadline = Date.now() + g.options.duree * 1000 + (ENG.qcmOpen(g) ? 120000 : 0); this.autoDone = false; this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
   checkAllValidated() {
@@ -916,12 +920,14 @@ const Prof = {
     $('#planb') && ($('#planb').onclick = () => { this.showPlan = !this.showPlan; this.renderGame(); });
     const plan = w => { g.plan = g.plan || {}; return g.plan[w] = g.plan[w] || {}; };
     document.querySelectorAll('[data-pev]').forEach(el => el.onchange = () => {
-      const w = +el.dataset.pev; g.events = g.events.filter(e => e.week !== w); const P = plan(w); delete P.ev;
-      if (el.value === 'rnd') P.ev = 'rnd'; else if (el.value) g.events.push({ week: w, id: el.value, manual: true });
+      const w = +el.dataset.pev; if (!g.autoEvents) g.autoEvents = g.events.filter(e => !e.manual).map(e => ({ ...e }));
+      g.events = g.events.filter(e => e.week !== w); const P = plan(w); delete P.ev;
+      if (el.value === 'auto') g.events.push(...g.autoEvents.filter(e => e.week === w).map(e => ({ ...e })));
+      else if (el.value === 'rnd') P.ev = 'rnd'; else if (el.value === '') P.ev = 'none'; else g.events.push({ week: w, id: el.value, manual: true });
       this.save(); this.renderGame(); });
     document.querySelectorAll('[data-pq]').forEach(el => el.onchange = () => {
       const w = +el.dataset.pq; g.qcmOn = g.qcmOn || {}; g.qcmOff = g.qcmOff || {};
-      if (el.checked) { delete g.qcmOff[w]; g.qcmOn[w] = true; } else { delete g.qcmOn[w]; g.qcmOff[w] = true; }
+      delete g.qcmOn[w]; delete g.qcmOff[w]; if (el.value === 'oui') g.qcmOn[w] = true; else if (el.value === 'non') g.qcmOff[w] = true;
       this.save(); this.renderGame(); });
     document.querySelectorAll('[data-pm]').forEach(el => el.onchange = () => { const P = plan(+el.dataset.pm); P.msg = el.value.trim().slice(0, 300); this.save(); });
     $('#setok') && ($('#setok').onclick = () => {
