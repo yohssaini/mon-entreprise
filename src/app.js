@@ -589,14 +589,48 @@ const Student = {
 /* =============== ENSEIGNANT (HÔTE) =============== */
 const Prof = {
   g: null, net: null, bc: null, conns: {}, sel: null,
-  start() {
-    this.bc = new BroadcastChannel('eco-screen');
-    this.bc.onmessage = e => { if (e.data?.t === 'screenHello' && this.g) this.toScreen(); };
-    const saved = store.get('eco-host');
-    if (this.g) return this.renderGame();
+  games() {
+    const G = store.get('eco-games') || {}; const h = store.get('eco-host');
+    if (h && h.code && !G[h.code]) { G[h.code] = h; store.set('eco-games', G); }
+    return G;
+  },
+  async hashPin(pin) { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('ecosim:' + pin)); return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''); },
+  gate() {
+    const has = store.get('eco-pin');
     ROOT.innerHTML = `<div class="prof"><div class="head"><h1>Espace enseignant</h1><span class="sp"></span><a href="#" class="small">← Accueil élève</a></div>
+      <div class="card" style="max-width:420px;margin:30px auto;text-align:center"><h2>${has ? 'Code enseignant' : 'Choisis ton code enseignant'}</h2>
+      <p class="small mut">${has ? 'Tape ton code à 4 chiffres.' : 'Ce code à 4 chiffres protège ton espace enseignant sur ce PC. Note-le bien.'}</p>
+      <form id="pinf" class="form"><input id="pin" class="code-in" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required style="text-align:center;font-size:32px;letter-spacing:10px">
+      ${has ? '' : '<input id="pin2" class="code-in" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required placeholder="Confirme" style="text-align:center;font-size:32px;letter-spacing:10px">'}
+      <div id="pinmsg" class="neg small"></div><button>${has ? 'Entrer' : 'Enregistrer mon code'}</button></form>
+      ${has ? '<p class="tiny" style="margin-top:16px"><a href="#" id="pinreset">Code oublié ?</a></p>' : ''}</div></div>`;
+    $('#pin').focus();
+    $('#pinf').onsubmit = async e => {
+      e.preventDefault(); const v = $('#pin').value.trim();
+      if (!/^\d{4}$/.test(v)) { $('#pinmsg').textContent = 'Le code doit contenir 4 chiffres.'; return; }
+      if (!has) { if ($('#pin2').value.trim() !== v) { $('#pinmsg').textContent = 'Les deux codes ne sont pas identiques.'; return; } store.set('eco-pin', await this.hashPin(v)); }
+      else if (await this.hashPin(v) !== has) { $('#pinmsg').textContent = 'Code incorrect.'; $('#pin').value = ''; return; }
+      sessionStorage.setItem('eco-unlock', '1'); this.start();
+    };
+    $('#pinreset') && ($('#pinreset').onclick = e => { e.preventDefault(); const el = $('#pinreset'); if (el.dataset.sure) { store.del('eco-pin'); store.del('eco-games'); store.del('eco-host'); sessionStorage.removeItem('eco-unlock'); this.gate(); } else { el.dataset.sure = 1; el.textContent = 'Confirmer : cela efface le code ET toutes les parties enregistrées sur ce PC'; el.style.color = 'var(--bad)'; } });
+  },
+  start() {
+    if (!this.bc) { this.bc = new BroadcastChannel('eco-screen'); this.bc.onmessage = e => { if (e.data?.t === 'screenHello' && this.g) this.toScreen(); }; }
+    if (this.g) return this.renderGame();
+    if (!store.get('eco-pin') || sessionStorage.getItem('eco-unlock') !== '1') return this.gate();
+    const G = this.games();
+    const list = Object.values(G).sort((a, b) => (b.saved || 0) - (a.saved || 0));
+    const saved = null;
+    ROOT.innerHTML = `<div class="prof"><div class="head"><h1>Espace enseignant</h1><span class="sp"></span><a href="#" class="small">← Accueil élève</a></div>
+      ${list.length ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h2>Mes parties</h2><div class="scroll"><table><tr><th>Code</th><th>Métiers</th><th>Élèves</th><th>Avancement</th><th>Dernière activité</th><th></th></tr>
+        ${list.map(x => `<tr><td><b style="font-size:20px;letter-spacing:2px">${esc(x.code)}</b>${x.label ? '<br><span class="small">' + esc(x.label) + '</span>' : ''}</td><td class="small">${x.packs.map(k => esc(PACKS[k]?.court || k)).join(', ')}</td><td class="n">${Object.keys(x.firms).length}</td>
+          <td class="small">${x.phase === 'end' ? 'Terminée' : x.phase === 'lobby' ? 'Pas commencée' : x.phase === 'brief' ? 'Briefing' : 'Semaine ' + Math.min(x.week, x.weeks) + '/' + x.weeks}${x.paused ? ' · ⏸ en pause' : ''}</td>
+          <td class="small mut">${x.saved ? new Date(x.saved).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td>
+          <td class="row" style="flex-wrap:nowrap"><button data-open="${esc(x.code)}">${x.phase === 'end' ? 'Voir' : 'Reprendre'}</button><button class="ghost" data-dl="${esc(x.code)}" title="Sauvegarder dans un fichier">💾</button><button class="ghost" data-del="${esc(x.code)}">Supprimer</button></td></tr>`).join('')}</table></div>
+        <p class="tiny mut">Les parties sont enregistrées dans ce navigateur, sur ce PC. Une seule partie tourne à la fois : les élèves des autres parties se reconnecteront quand tu la reprendras.</p></div>` : ''}
       ${saved ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3>Partie en cours : ${esc(saved.code)}</h3><p class="small">${Object.keys(saved.firms).length} entreprises · semaine ${Math.min(saved.week, saved.weeks)}/${saved.weeks} · ${saved.phase === 'end' ? 'terminée' : 'en cours'}</p><div class="row"><button id="resume">Reprendre cette partie</button><button class="ghost" id="drop">Supprimer</button></div></div>` : ''}
       <div class="card"><h2>Nouvelle partie</h2><form class="form" id="nf" style="max-width:640px">
+        <label>Nom de la partie (facultatif)<input id="nlab" maxlength="40" placeholder="Ex. : 1re MCVA, groupe B"></label>
         <div><label>Métiers proposés aux élèves</label><div class="packs" style="margin-top:6px">${Object.values(PACKS).map(p => `<label class="packopt"><input type="checkbox" name="pk" value="${p.id}" ${!p.simple ? 'checked' : ''}> ${esc(p.nom)} ${p.simple ? '<span class="pill">version simplifiée</span>' : ''}</label>`).join('')}</div></div>
         <div class="row"><label>Durée de la séance<select id="nt"><option value="50" selected>50 min</option><option value="60">1 h</option><option value="90">1 h 30</option><option value="120">2 h</option><option value="0">Autre…</option></select></label>
           <label id="ntoL" class="hide">Durée en minutes<input id="nto" type="number" min="20" max="600" step="5" value="75"></label>
@@ -604,7 +638,7 @@ const Prof = {
         <label>Briefing de départ (lecture du dossier)<select id="nb"><option value="0">Pas de briefing</option><option value="180">3 min</option><option value="300" selected>5 min</option><option value="420">7 min</option><option value="600">10 min</option></select></label>
         <div class="msg news" id="nwcalc" style="margin:0"></div>
         <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Stocks, bons de commande, de livraison et factures</label>
-        <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (deux fois dans la partie, +2 min ces semaines-là)</label>
+        <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (1 ou 2 fois selon la durée, +2 min ces semaines-là)</label>
         <label>Niveau de difficulté<select id="ndf"><option value="1">1 · Découverte : une gestion correcte suffit pour gagner de l'argent</option><option value="2" selected>2 · Facile : une gestion correcte reste rentable</option><option value="3">3 · Normal : il faut bien gérer pour être rentable</option><option value="4">4 · Difficile : clients exigeants, peu de marge d'erreur</option><option value="5">5 · Expert : seule une très bonne gestion est rentable</option></select></label>
         <div class="row"><label>Niveau d'aide aux élèves<select id="na"><option value="0">Aucune aide (élèves autonomes)</option><option value="1" selected>Aide légère (conseils, vérification sans correction)</option><option value="2">Aide complète (coût de revient détaillé, correction de la fiche)</option></select></label>
           <label>Taux du prêt bancaire<select id="nr"><option value="0.01">1 % par semaine</option><option value="0.02" selected>2 % par semaine</option><option value="0.03">3 % par semaine</option><option value="0.05">5 % par semaine</option></select></label>
@@ -614,7 +648,7 @@ const Prof = {
         <button>Créer la partie</button></form>
         <p class="small" style="margin-top:14px">Reprendre une partie sauvegardée sur un autre PC : <input type="file" id="imp" accept=".json,application/json"></p></div>
       <div class="card" style="margin-top:16px"><h3>Comment ça marche</h3><ol class="small"><li>Créez la partie : un code de 4 lettres s'affiche.</li><li>Ouvrez l'écran de projection (bouton dans le tableau de bord) et projetez-le.</li><li>Les élèves ouvrent le lien du jeu sur leur PC et tapent le code.</li><li>Lancez la partie. Chaque semaine, lancez la simulation quand le chrono est fini ou que tout le monde a validé.</li></ol>
-      <p class="small mut">Gardez cet onglet ouvert pendant toute la séance : c'est lui qui fait tourner la partie. Si vous le fermez par erreur, rouvrez la page et cliquez sur « Reprendre ».</p></div></div>`;
+      <p class="small mut">Gardez cet onglet ouvert pendant toute la séance : c'est lui qui fait tourner la partie. Si vous le fermez par erreur, rouvrez la page et cliquez sur « Reprendre » dans « Mes parties ».</p></div></div>`;
     const custBox = () => {
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       const old = {}; document.querySelectorAll('#custbox input').forEach(i => old[i.id] = i.value);
@@ -633,14 +667,18 @@ const Prof = {
       e.preventDefault();
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       if (!packs.length) return;
-      const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)];
+      const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; const used = this.games(); do { code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)]; } while (used[code]);
       this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, diff: +$('#ndf').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
+      this.g.label = $('#nlab').value.trim().slice(0, 40);
       this.save(); this.open();
     });
+    document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => { this.g = G[b.dataset.open]; this.save(); this.open(); });
+    document.querySelectorAll('[data-dl]').forEach(b => b.onclick = () => { const g0 = this.g; this.g = G[b.dataset.dl]; this.saveFile(); this.g = g0; });
+    document.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (b.dataset.sure) { const G2 = this.games(); delete G2[b.dataset.del]; store.set('eco-games', G2); if (store.get('eco-host')?.code === b.dataset.del) store.del('eco-host'); this.start(); } else { b.dataset.sure = 1; b.textContent = 'Confirmer ?'; b.style.color = 'var(--bad)'; } });
     $('#resume') && ($('#resume').onclick = () => { this.g = saved; this.open(); });
     $('#drop') && ($('#drop').onclick = () => { if ($('#drop').dataset.sure) { store.del('eco-host'); this.start(); } else { $('#drop').dataset.sure = 1; $('#drop').textContent = 'Confirmer la suppression'; } });
   },
-  save() { store.set('eco-host', this.g); },
+  save() { this.g.saved = Date.now(); store.set('eco-host', this.g); const G = store.get('eco-games') || {}; G[this.g.code] = this.g; store.set('eco-games', G); },
   totalMin() { const v = +$('#nt').value; return v || Math.max(20, +$('#nto').value || 50); },
   calcWeeks() {
     const tot = this.totalMin() * 60 - 300 - +$('#nb').value, per = +$('#nd').value + 30;
@@ -787,7 +825,7 @@ const Prof = {
     }).join('');
     const sf = this.sel && g.firms[this.sel];
     ROOT.innerHTML = `<div class="prof">
-      <div class="head"><div><div class="tiny mut">Code de la partie</div><div class="bigcode">${esc(g.code)}</div></div>
+      <div class="head"><div><div class="tiny mut">Code de la partie${g.label ? ' · ' + esc(g.label) : ''}</div><div class="bigcode">${esc(g.code)}</div></div>
         <div><div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b><div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5</div></div>
         <span style="flex:1"></span><button class="sec" id="lbshow">Classement animé</button><button class="sec" id="scr">Ouvrir l'écran de projection</button></div>
       <div class="card row" style="margin-bottom:16px">
@@ -800,7 +838,7 @@ const Prof = {
         ${g.phase === 'end' ? `<b style="font-size:20px">Partie terminée</b>` : ''}
         <span style="flex:1"></span>
         ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button>${g.options.qcm && ENG.qcmWeeks(g).includes(g.week) ? '<span class="pill">QCM ouvert</span>' : `<button class="ghost" id="qforce">${g.qcmForce === g.week ? 'Fermer le QCM' : '📝 Ouvrir le QCM maintenant (+2 min)'}</button>`}` : ''}
-        <button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">Quitter</button></div>
+        <button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">⬅ Mes parties</button></div>
       ${g.paused ? `<div class="msg news" style="font-size:18px">⏸ <b>Partie en pause.</b> Les élèves voient un écran de pause. Vous pouvez fermer cet onglet : rouvrez plus tard ce lien, cliquez sur « Reprendre cette partie », puis sur « ▶ Reprendre ». Pour changer de PC, cliquez sur « 💾 Sauvegarder » et importez le fichier sur l'autre PC. Les élèves se reconnectent avec le code, leur prénom et le nom de leur entreprise.</div>` : ''}
       ${g.phase === 'decide' && g.events.some(e => e.week === g.week) ? `<div class="msg news">Évènement(s) cette semaine : ${g.events.filter(e => e.week === g.week).map(e => `<b>${esc(EVENEMENTS[e.id].nom)}</b>${e.manual ? '' : ' (prévu par le scénario)'} <button class="ghost" data-unev="${e.id}" style="padding:2px 8px;min-height:auto">✕ annuler</button>`).join(' · ')}<br><span class="tiny">Un clic sur 🎲 remplace l'évènement tiré au hasard au lieu de l'ajouter.</span></div>` : ''}
       <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>Métier</th><th>Validé</th><th class="n">CA sem.</th><th class="n">Résultat sem.</th><th class="n">Trésorerie</th><th class="n">Rentab.</th><th class="n">Salariés</th><th class="n">Motiv.*</th><th class="n">Réput.*</th><th class="n">Planning</th><th>Vrai problème* / diagnostic de l'élève</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des élèves…</td></tr>'}</table></div>
@@ -821,7 +859,7 @@ const Prof = {
     $('#qforce') && ($('#qforce').onclick = () => { g.qcmForce = g.qcmForce === g.week ? null : g.week; g.deadline = (g.deadline || Date.now()) + (g.qcmForce === g.week ? 120000 : -120000); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
     $('#auto') && ($('#auto').onchange = e => { g.options.auto = e.target.checked; this.save(); this.broadcastPub(); this.toScreen(); });
     $('#prtall').onclick = () => printHtml(g.order.map(t => { const f = g.firms[t]; return bilanHtml(ENG.studentView(g, f), f.diag.map(d => DIAG_LIB[d.vrai])); }).join('<div class="pbreak"></div>'));
-    $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = ''; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Fermer la partie ? (elle reste sauvegardée)'; } };
+    $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = '#prof'; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Retour au tableau de bord ? (la partie reste sauvegardée)'; } };
     document.querySelectorAll('tr[data-t]').forEach(tr => tr.onclick = () => { this.sel = this.sel === tr.dataset.t ? null : tr.dataset.t; this.renderGame(); });
     this.onTick();
   },
