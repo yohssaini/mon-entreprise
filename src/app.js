@@ -605,6 +605,7 @@ const Prof = {
         <div class="msg news" id="nwcalc" style="margin:0"></div>
         <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Stocks, bons de commande, de livraison et factures</label>
         <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (deux fois dans la partie, +2 min ces semaines-là)</label>
+        <label>Niveau de difficulté<select id="ndf"><option value="1">1 · Découverte : une gestion correcte suffit pour gagner de l'argent</option><option value="2" selected>2 · Facile : une gestion correcte reste rentable</option><option value="3">3 · Normal : il faut bien gérer pour être rentable</option><option value="4">4 · Difficile : clients exigeants, peu de marge d'erreur</option><option value="5">5 · Expert : seule une très bonne gestion est rentable</option></select></label>
         <div class="row"><label>Niveau d'aide aux élèves<select id="na"><option value="0">Aucune aide (élèves autonomes)</option><option value="1" selected>Aide légère (conseils, vérification sans correction)</option><option value="2">Aide complète (coût de revient détaillé, correction de la fiche)</option></select></label>
           <label>Taux du prêt bancaire<select id="nr"><option value="0.01">1 % par semaine</option><option value="0.02" selected>2 % par semaine</option><option value="0.03">3 % par semaine</option><option value="0.05">5 % par semaine</option></select></label>
           <label>Force maximale des indices du QCM<select id="ni"><option value="1">Faible : piste vague</option><option value="2">Moyenne : le domaine du problème</option><option value="3" selected>Forte : le mécanisme (jamais la solution)</option></select></label></div>
@@ -633,7 +634,7 @@ const Prof = {
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       if (!packs.length) return;
       const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)];
-      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
+      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, diff: +$('#ndf').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
       this.save(); this.open();
     });
     $('#resume') && ($('#resume').onclick = () => { this.g = saved; this.open(); });
@@ -787,7 +788,7 @@ const Prof = {
     const sf = this.sel && g.firms[this.sel];
     ROOT.innerHTML = `<div class="prof">
       <div class="head"><div><div class="tiny mut">Code de la partie</div><div class="bigcode">${esc(g.code)}</div></div>
-        <div><div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b><div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)}</div></div>
+        <div><div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b><div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5</div></div>
         <span style="flex:1"></span><button class="sec" id="lbshow">Classement animé</button><button class="sec" id="scr">Ouvrir l'écran de projection</button></div>
       <div class="card row" style="margin-bottom:16px">
         ${g.phase === 'lobby' ? `<b>${firms.length} entreprise(s) connectée(s)</b><button id="go">Démarrer la partie</button>` : ''}

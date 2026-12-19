@@ -28,6 +28,15 @@ const ENG = (() => {
     std: { nom: 'Clientèle classique', eM: 1, fit: { eco: 0.95, std: 1, prem: 0.85 }, repW: 1, attente: 'un bon rapport qualité-prix', px: 1 },
     prem: { nom: 'Clientèle exigeante', eM: 0.4, fit: { eco: 0.3, std: 0.7, prem: 1.8 }, repW: 1.5, attente: 'des produits haut de gamme, un accueil soigné, une équipe motivée ; le prix compte peu', px: 1.4 }
   };
+  // Difficulté 1 (facile) à 5 (expert)
+  const DIFF = {
+    1: { dem: 1.1, prod: 1.15, sens: 0.75, rep: 60, stock: 3, liv: 0.1, fact: 0.15, mot: 0.6 },
+    2: { dem: 1.05, prod: 1.08, sens: 0.87, rep: 56, stock: 2.5, liv: 0.17, fact: 0.22, mot: 0.8 },
+    3: { dem: 0.98, prod: 0.97, sens: 1.05, rep: 52, stock: 2, liv: 0.25, fact: 0.3, mot: 1 },
+    4: { dem: 0.95, prod: 0.93, sens: 1.15, rep: 50, stock: 1.7, liv: 0.3, fact: 0.35, mot: 1.15 },
+    5: { dem: 0.92, prod: 0.9, sens: 1.28, rep: 47, stock: 1.5, liv: 0.35, fact: 0.4, mot: 1.3 }
+  };
+  const DF = g => DIFF[g.options?.diff || 3];
   const segsOf = g => g.segs || { eco: 0.3, std: 0.5, prem: 0.2 };
   const openOf = g => g.segOpen || { one: 0.5, two: 0.35, all: 0.15 };
   const NEIGH = { eco: ['std'], std: ['eco', 'prem'], prem: ['std'] };
@@ -55,7 +64,7 @@ const ENG = (() => {
     for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
     return {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
-      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: opts.brief ?? 300 },
+      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, diff: opts.diff || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       segOpen: (() => { const one = r2(0.4 + r() * 0.2), two = r2(0.25 + r() * 0.15); return { one, two, all: r2(Math.max(0.05, 1 - one - two)) }; })(),
       segs: (() => { const e = r2(0.22 + r() * 0.18), pm = r2(0.14 + r() * 0.16); return { eco: e, prem: pm, std: r2(1 - e - pm) }; })(),
@@ -79,10 +88,10 @@ const ENG = (() => {
     const staff = []; const used = new Set();
     for (let i = 0; i < pack.nbSal; i++) { let s; do { s = mkStaff(r, pack, i); } while (used.has(s.nom)); used.add(s.nom); staff.push(s); }
     const prices = {}; pack.prestations.forEach(p => prices[p.k] = Math.round(p.ref * 0.85 * 2) / 2);
-    const stock = {}; pack.prestations.forEach(p => stock[p.k] = Math.round(p.base * 2));
+    const stock = {}; pack.prestations.forEach(p => stock[p.k] = Math.round(p.base * DF(g).stock));
     g.firms[token] = {
       token, student: String(student).slice(0, 30), nom: String(nomEnt).slice(0, 40), pack: packId,
-      cash: pack.tresor, rep: 52, pub: 0, prices, gamme: 'std', horaires: 'normal', ot: 0,
+      cash: pack.tresor, rep: DF(g).rep, pub: 0, prices, gamme: 'std', horaires: 'normal', ot: 0,
       staff, candidates: [], cum: { ca: 0, res: 0 }, results: [], diag: [], qcm: [], seenQ: [], hints: [],
       validated: false, dec: null, rank: null, prevRank: null, avatar: null, stock, order: null, docs: null, loan: null, paie: mkPaie(r, pack, staff[0]), paieRes: null
     };
@@ -195,10 +204,10 @@ const ENG = (() => {
         if (f.order) {
           const lines = pack.prestations.filter(p => f.order[p.k] > 0).map(p => ({ k: p.k, nom: p.nom, cmd: f.order[p.k], pu: r2(kitPrice(g, f, p) * (f.order[p.k] >= 50 ? 0.95 : 1)) }));
           lines.forEach(l => l.liv = l.cmd);
-          if (lines.length && r() < 0.25) { const l = pick(r, lines); l.liv = Math.floor(l.cmd * 0.7); }
+          if (lines.length && r() < DF(g).liv) { const l = pick(r, lines); l.liv = Math.floor(l.cmd * 0.7); }
           const fact = lines.map(l => ({ k: l.k, nom: l.nom, q: l.liv, pu: l.pu }));
           let err = false;
-          if (fact.length && r() < 0.3) { const i = Math.floor(r() * fact.length); if (lines[i].liv < lines[i].cmd) fact[i].q = lines[i].cmd; else fact[i].pu = r2(fact[i].pu * 1.12); err = true; }
+          if (fact.length && r() < DF(g).fact) { const i = Math.floor(r() * fact.length); if (lines[i].liv < lines[i].cmd) fact[i].q = lines[i].cmd; else fact[i].pu = r2(fact[i].pu * 1.12); err = true; }
           const totalFact = r2(fact.reduce((a, l) => a + l.q * l.pu, 0) + PORT), totalJuste = r2(lines.reduce((a, l) => a + l.liv * l.pu, 0) + PORT);
           lines.forEach(l => f.stock[l.k] += l.liv);
           c.stockCash = totalFact; c.cost.port = PORT;
@@ -269,7 +278,7 @@ const ENG = (() => {
         const pSick = w === 1 ? 0 : 0.012 + (effMot < 35 ? 0.08 : 0) + s.fatigue / 900;
         s.absent = (i === sickIdx) || r() < pSick;
         if (s.absent) { hours = Math.max(0, hours - 21); c.msgs.push({ t: 'rh', m: `${s.nom} a été absent·e 3 jours cette semaine (arrêt maladie).` }); }
-        const prod = s.skill * (0.6 + 0.006 * effMot) * (s.newbie > 0 ? 0.5 : 1) * (1 - s.fatigue / 250);
+        const prod = DF(g).prod * s.skill * (0.6 + 0.006 * effMot) * (s.newbie > 0 ? 0.5 : 1) * (1 - s.fatigue / 250);
         s._prod = prod; s._hours = hours;
         c.cap += hours * 60 * prod;
         c.present.push(s);
@@ -281,12 +290,12 @@ const ENG = (() => {
       const group = firms.filter(f => f.pack === pid);
       const n = group.length + 2;
       const curve = g.scenario.courbe[Math.min(w - 1, g.scenario.courbe.length - 1)];
-      const e = g.scenario.sens;
+      const e = g.scenario.sens * DF(g).sens;
       for (const p of pack.prestations) {
         const vPrice = p.ref * (g.mods.lowcost ? 0.8 : 1) * (1 + 0.01 * (w - 1));
         const ratios = group.map(f => f.prices[p.k] / p.ref).concat([vPrice / p.ref, p.ref * (1 + 0.01 * (w - 1)) / p.ref]);
         const avgRatio = ratios.reduce((a, b) => a + b, 0) / ratios.length;
-        const total = n * p.base * curve * g.scenario.dem * demMult * Math.pow(avgRatio, -0.6);
+        const total = n * p.base * curve * g.scenario.dem * DF(g).dem * demMult * Math.pow(avgRatio, -0.6);
         const segList = pack.simple ? [['std', 1, ['std']]] : segGroups(g);
         const vRatio = [vPrice / p.ref, 1 + 0.01 * (w - 1)];
         for (const [sid, share, acc] of segList) {
@@ -365,9 +374,9 @@ const ENG = (() => {
       const resign = [];
       const signals = [];
       for (const s of f.staff) {
-        let dm = -Math.min(5, 0.5 * s.wsr);
+        let dm = -Math.min(5, 0.5 * s.wsr) * DF(g).mot;
         if (s.wage < pack.salaire * g.mods.smic * 1.04) dm -= 1;
-        if (load > 1.0) dm -= Math.min(6, 12 * (load - 1));
+        if (load > 1.0) dm -= Math.min(6, 12 * (load - 1)) * DF(g).mot;
         if (load < 0.6) dm -= 2;
         dm -= 0.5 * d.ot * (s.wish === 'horaires' ? 2 : 1);
         if (f.horaires === 'elargi') dm -= (s.wish === 'horaires' ? 3 : 1);
