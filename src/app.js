@@ -164,6 +164,7 @@ const Student = {
   onMsg(m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'choosePack') { this.choosePack(m.packs); return; }
+    if (m.t === 'kicked') { store.set('eco-student', null); try { this.net.close(); } catch (e) { } this.net = null; $('#root').innerHTML = '<div class="center"><div class="card" style="max-width:480px"><h2>Tu as été retiré·e de la partie</h2><p>L\'enseignant t\'a retiré·e de cette partie. Demande-lui si tu dois la rejoindre à nouveau.</p><button onclick="location.reload()">Retour à l\'accueil</button></div></div>'; return; }
     if (m.t === 'err') { const el = $('#jmsg'); if (el) { el.textContent = m.m; $('#jgo').disabled = false; } return; }
     if (m.t === 'welcome') { this.token = m.token; store.set('eco-student', { code: this.code, token: m.token, student: this.name, firm: this.firm }); return; }
     if (m.t === 'pong') { return; }
@@ -288,10 +289,12 @@ const Student = {
   },
   qcmAvailable() { return !!this.pub.qcmOpen && !this.me.qcmDone.includes(this.pub.week); },
   last() { return this.me.results[this.me.results.length - 1]; },
+  kS() { return 1 + ((this.me && this.me.surcharge) || 0) / 100; },
+  cst(v) { const sc = (this.me && this.me.surcharge) || 0; return sc ? `${Math.round(v * (1 + sc / 100))} € <b style="color:#c0392b">(+${sc} %)</b>` : `${v} €`; },
   estCost() {
     const d = this.dec, me = this.me; let c = 0;
     for (const v of Object.values(d.primes)) c += v * (1 + ENG.CHARGES);
-    if (d.annonce) c += ENG.ANNONCE; if (d.training) c += ENG.FORMATION; c += d.pub || 0; if (d.survey) c += ENG.ENQUETE; if (d.study) c += ENG.ETUDE; if (d.segstudy) c += ENG.SEGETUDE; if (d.psy) c += ENG.PSY;
+    let o = 0; if (d.annonce) o += ENG.ANNONCE; if (d.training) o += ENG.FORMATION; o += +d.pub || 0; if (d.survey) o += ENG.ENQUETE; if (d.study) o += ENG.ETUDE; if (d.segstudy) o += ENG.SEGETUDE; if (d.psy) o += ENG.PSY; c += o * this.kS();
     for (const id of d.fire) { const s = me.staff.find(x => x.id === id); if (s) c += s.wage * 70; }
     return c;
   },
@@ -462,14 +465,14 @@ const Student = {
     const staff = me.staff.map(s => `<div class="sal"><div class="row"><div class="av" style="background:${colorOf(s.nom)}">${esc(s.nom[0])}</div><div><b>${esc(s.nom)}</b>${s.newbie ? ' <span class="pill">Nouveau·elle</span>' : ''}<div class="tiny mut">${esc(pack.metierSal)} · ${eur(s.wage, 2)} brut / h</div><div class="tiny mut">Dernière augmentation : ${s.wsr === 0 ? 'cette semaine' : s.wsr > s.since ? `il y a plus de ${s.wsr} semaines` : `il y a ${s.wsr} semaine${s.wsr > 1 ? 's' : ''}`}</div></div></div>
       <label>Augmentation<select data-k="raises.${s.id}"><option value="0">Aucune</option>${[3, 5, 10].map(v => `<option value="${v}" ${d.raises[s.id] == v ? 'selected' : ''}>+${v} % (${eur(s.wage * v / 100 * 35 * 1.3)}/sem.)</option>`).join('')}</select></label>
       <label>Prime<select data-k="primes.${s.id}"><option value="0">Aucune</option>${[50, 100, 200].map(v => `<option value="${v}" ${d.primes[s.id] == v ? 'selected' : ''}>${v} €</option>`).join('')}</select></label>
-      ${pack.simple ? '' : `<label class="ck"><input type="checkbox" data-k="training.${s.id}" ${d.training === s.id ? 'checked' : ''}> Former (${ENG.FORMATION} €, 1 jour d'absence)</label>`}
+      ${pack.simple ? '' : `<label class="ck"><input type="checkbox" data-k="training.${s.id}" ${d.training === s.id ? 'checked' : ''}> Former (${this.cst(ENG.FORMATION)}, 1 jour d'absence)</label>`}
       <label class="ck"><input type="checkbox" data-k="fire.${s.id}" ${d.fire.includes(s.id) ? 'checked' : ''}> Se séparer de ce salarié (indemnité ${eur(s.wage * 70)})</label></div>`).join('');
     const cands = me.candidates.length ? `<div class="card" style="margin-top:16px"><h3>Candidatures reçues</h3><p class="small mut">Choisis un·e candidat·e : il ou elle commence cette semaine, mais aura besoin d'une semaine d'intégration.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">
       ${me.candidates.map(c => `<label class="cand"><input type="radio" name="hire" data-k="hire" value="${c.id}" ${d.hire === c.id ? 'checked' : ''}><b>${esc(c.nom)}</b><span class="small">${esc(c.diplome)} · ${c.exp ? c.exp + ' an' + (c.exp > 1 ? 's' : '') + ' d\'expérience' : 'Débutant·e'}</span><span class="small">Salaire demandé : <b>${eur(c.wage, 2)}</b> / h</span><span class="tiny mut">Entretien : ${esc(c.comment)}</span></label>`).join('')}
       <label class="cand"><input type="radio" name="hire" data-k="hire" value="none" ${!d.hire ? 'checked' : ''}><b>Ne recruter personne</b></label></div></div>` : '';
     return `<h2>Ton équipe (${me.staff.length})</h2>${me.guide ? '<div class="tip">💡 Conseil : regarde depuis quand tes salariés n\'ont pas été augmentés, et lis les signaux dans « Ce qui s\'est passé ».</div>' : ''}<div class="staff">${staff || '<p>Tu n\'as plus aucun salarié !</p>'}</div>${cands}
       <div class="card" style="margin-top:16px"><h3>Actions RH</h3>
-      <div class="opt"><label class="row"><input type="checkbox" data-k="annonce" ${d.annonce ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Publier une offre d'emploi (${ENG.ANNONCE} €) : les candidatures arrivent la semaine prochaine</label></div>
+      <div class="opt"><label class="row"><input type="checkbox" data-k="annonce" ${d.annonce ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Publier une offre d'emploi (${this.cst(ENG.ANNONCE)}) : les candidatures arrivent la semaine prochaine</label></div>
       <div class="opt"><label class="row"><input type="checkbox" data-k="interviews" ${d.interviews ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Faire des entretiens individuels (gratuit, mais 1 h de travail en moins par salarié)</label></div>
       ${pack.simple ? '' : `<div class="opt"><span>Heures supplémentaires pour toute l'équipe (payées +25 %)</span><div class="choices">${[0, 4, 8].map(v => `<label class="choice"><input type="radio" name="ot" data-k="ot" value="${v}" ${d.ot == v ? 'checked' : ''}>${v ? '+' + v + ' h / semaine' : 'Aucune'}</label>`).join('')}</div></div>`}</div>`;
   },
@@ -477,7 +480,7 @@ const Student = {
     const d = this.dec, me = this.me;
     const ch = (k, opts) => `<div class="choices">${opts.map(([v, l]) => `<label class="choice"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${d[k] == v ? 'checked' : ''}>${l}</label>`).join('')}</div>`;
     return `<h2>Commercial</h2>
-      <div class="card opt"><h3>Publicité cette semaine</h3><p class="small mut">Affiches, réseaux sociaux, flyers…</p>${ch('pub', [[0, 'Aucune'], [100, '100 €'], [250, '250 €'], [500, '500 €']])}</div>
+      <div class="card opt"><h3>Publicité cette semaine</h3><p class="small mut">Affiches, réseaux sociaux, flyers…</p>${ch('pub', [[0, 'Aucune'], [100, this.cst(100)], [250, this.cst(250)], [500, this.cst(500)]])}</div>
       <div class="card opt"><h3>Gamme de produits</h3><p class="small mut">Économique : produits 30 % moins chers, prestation plus rapide (20 % de temps en moins). Premium : produits 45 % plus chers, prestation plus soignée (10 % de temps en plus). Chaque gamme n'attire pas la même clientèle : le quartier compte des petits budgets, une clientèle classique et une clientèle exigeante. ${me.aide >= 1 ? 'Ton prix doit être cohérent avec ta gamme.' : ''} L'étude de marché (onglet Études) te dit qui vit dans le quartier.</p>${ch('gamme', [['eco', 'Économique'], ['std', 'Standard'], ['prem', 'Premium']])}</div>
       <div class="card opt"><h3>Horaires d'ouverture</h3>${ch('horaires', [['normal', 'Horaires normaux'], ['elargi', 'Horaires élargis (soirée et samedi)']])}</div>`;
   },
@@ -537,10 +540,10 @@ const Student = {
       return out.join('');
     }).join('');
     return `<h2>Études et informations</h2><p class="mut">S'informer coûte, mais décider à l'aveugle coûte souvent plus cher. Les résultats arrivent avec ceux de la semaine.</p>
-      <div class="card opt"><label class="row"><input type="checkbox" data-k="survey" ${d.survey ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Enquête de satisfaction clients (${ENG.ENQUETE} €)</label>
-      ${pack.simple ? '' : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude des prix des concurrents (${ENG.ETUDE} €)</label>
-      <label class="row"><input type="checkbox" data-k="segstudy" ${d.segstudy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude de marché : les types de clientèle du quartier et leurs attentes (${ENG.SEGETUDE} €)</label>`}
-      <label class="row"><input type="checkbox" data-k="psy" ${d.psy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude du prix psychologique dans le quartier (${ENG.PSY} €) : à quel prix les clients achètent le plus volontiers</label>
+      <div class="card opt"><label class="row"><input type="checkbox" data-k="survey" ${d.survey ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Enquête de satisfaction clients (${this.cst(ENG.ENQUETE)})</label>
+      ${pack.simple ? '' : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude des prix des concurrents (${this.cst(ENG.ETUDE)})</label>
+      <label class="row"><input type="checkbox" data-k="segstudy" ${d.segstudy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude de marché : les types de clientèle du quartier et leurs attentes (${this.cst(ENG.SEGETUDE)})</label>`}
+      <label class="row"><input type="checkbox" data-k="psy" ${d.psy ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> Étude du prix psychologique dans le quartier (${this.cst(ENG.PSY)}) : à quel prix les clients achètent le plus volontiers</label>
 </div>
       <h3 style="margin-top:18px">Informations obtenues</h3>${infos || '<p class="mut">Aucune pour l\'instant.</p>'}`;
   },
@@ -764,9 +767,18 @@ const Prof = {
     if (g.phase === 'brief' && g.deadline && el) el.textContent = fmtTime((g.deadline - Date.now()) / 1000);
     if (g.paused && el) el.textContent = '⏸ Pause';
   },
+  kick(token) {
+    const g = this.g, f = g.firms[token]; if (!f) return;
+    for (const [cid, t] of Object.entries(this.conns)) if (t === token) { this.net.send(cid, { t: 'kicked' }); delete this.conns[cid]; }
+    g.kicked = (g.kicked || []).concat(token);
+    delete g.firms[token]; g.order = g.order.filter(t => t !== token);
+    if (this.sel === token) this.sel = null;
+    this.save(); this.renderGame(); this.toScreen();
+  },
   onMsg(id, m) {
     const g = this.g; if (!m || typeof m !== 'object') return;
     if (m.t === 'hello') {
+      if (m.token && (g.kicked || []).includes(m.token)) return this.net.send(id, { t: 'kicked' });
       let f = m.token && g.firms[m.token];
       if (!f && m.name && m.firm) f = Object.values(g.firms).find(x => x.student.toLowerCase() === String(m.name).trim().toLowerCase() && x.nom.toLowerCase() === String(m.firm).trim().toLowerCase());
       if (!f) {
@@ -937,7 +949,7 @@ const Prof = {
       ${g.paused ? `<div class="msg news" style="font-size:18px">⏸ <b>Partie en pause.</b> Les élèves voient un écran de pause. Vous pouvez fermer cet onglet : rouvrez plus tard ce lien, cliquez sur « Reprendre cette partie », puis sur « ▶ Reprendre ». Pour changer de PC, cliquez sur « 💾 Sauvegarder » et importez le fichier sur l'autre PC. Les élèves se reconnectent avec le code, leur prénom et le nom de leur entreprise.</div>` : ''}
       ${g.phase === 'decide' && g.events.some(e => e.week === g.week) ? `<div class="msg news">Évènement(s) cette semaine : ${g.events.filter(e => e.week === g.week).map(e => `<b>${esc(EVENEMENTS[e.id].nom)}</b>${e.manual ? '' : ' (prévu par le scénario)'} <button class="ghost" data-unev="${e.id}" style="padding:2px 8px;min-height:auto">✕ annuler</button>`).join(' · ')}<br><span class="tiny">Un clic sur 🎲 remplace l'évènement tiré au hasard au lieu de l'ajouter.</span></div>` : ''}
       <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>Métier</th><th>Validé</th><th class="n">CA sem.</th><th class="n">Résultat sem.</th><th class="n">Trésorerie</th><th class="n">Rentab.</th><th class="n">Salariés</th><th class="n">Motiv.*</th><th class="n">Réput.*</th><th class="n">Planning</th><th>Vrai problème* / diagnostic de l'élève</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des élèves…</td></tr>'}</table></div>
-      <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail.</p></div>
+      <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail (ou pour retirer un joueur).</p></div>
       ${sf ? this.detail(sf) : ''}</div>`;
     if (draft.txt && $('#msgtxt') && !this.msgOk) { $('#msgtxt').value = draft.txt; if (draft.focus) $('#msgtxt').focus(); }
     draft.pm.forEach(([w, v, f]) => { const e = document.querySelector(`[data-pm="${w}"]`); if (e) { e.value = v; if (f) e.focus(); } });
@@ -987,6 +999,7 @@ const Prof = {
     $('#prtall').onclick = () => printHtml(g.order.map(t => { const f = g.firms[t]; return bilanHtml(ENG.studentView(g, f), f.diag.map(d => DIAG_LIB[d.vrai])); }).join('<div class="pbreak"></div>'));
     $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = '#prof'; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Retour au tableau de bord ? (la partie reste sauvegardée)'; } };
     document.querySelectorAll('tr[data-t]').forEach(tr => tr.onclick = () => { this.sel = this.sel === tr.dataset.t ? null : tr.dataset.t; this.renderGame(); });
+    const kb = $('#kick'); if (kb) kb.onclick = () => { if (kb.dataset.sure) this.kick(kb.dataset.t); else { kb.dataset.sure = '1'; kb.textContent = 'Confirmer : retirer définitivement ?'; } };
     this.onTick();
   },
   setPanel() {
@@ -1004,7 +1017,7 @@ const Prof = {
   },
   detail(f) {
     const g = this.g, pack = PACKS[f.pack];
-    return `<div class="card" style="margin-top:16px"><h2>${esc(f.nom)} <span class="mut small">(${esc(f.student)}, ${esc(pack.nom)})</span></h2>
+    return `<div class="card" style="margin-top:16px"><h2>${esc(f.nom)} <span class="mut small">(${esc(f.student)}, ${esc(pack.nom)})</span> <button class="ghost" id="kick" data-t="${f.token}" style="float:right;color:#c0392b">🚫 Retirer ce joueur</button></h2>
       <div class="two"><div><h3>Équipe (valeurs cachées)</h3><table><tr><th>Salarié</th><th class="n">€/h</th><th class="n">Motiv.</th><th class="n">Fatigue</th><th class="n">Compét.</th><th class="n">Sans augm.</th><th>Attente</th></tr>
       ${f.staff.map(s => `<tr><td>${esc(s.nom)}</td><td class="n">${s.wage.toFixed(2)}</td><td class="n ${s.mot < 45 ? 'neg' : ''}">${Math.round(s.mot)}</td><td class="n">${Math.round(s.fatigue)}</td><td class="n">${s.skill.toFixed(2)}</td><td class="n">${s.wsr} sem.</td><td class="small">${esc(SOUHAITS[s.wish])}</td></tr>`).join('')}</table>
       <h3 style="margin-top:14px">Prix</h3><p class="small">${ENG.PK(g, f.pack).prestations.map(p => `${esc(p.nom)} : <b>${eur(f.prices[p.k], 2)}</b> (prix idéal ${eur(p.ref)})${ENG.stockOn(g, f) ? ` · stock : ${f.stock[p.k]} kits` : ''}`).join('<br>')}</p>

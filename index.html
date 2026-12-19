@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-19.13">
+<meta name="version" content="2026-12-20.1">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -12751,7 +12751,7 @@ const PACKS = {
     salaire: 12.5,
     fixes: 470,
     nbSal: 2,
-    tresor: 2e3,
+    tresor: 1e3,
     fixesDetail: "loyer, \xE9nergie, assurance, mat\xE9riel"
   },
   esthetique: {
@@ -12771,7 +12771,7 @@ const PACKS = {
     salaire: 12.5,
     fixes: 520,
     nbSal: 2,
-    tresor: 2e3,
+    tresor: 1e3,
     fixesDetail: "loyer, \xE9nergie, assurance, cabines"
   },
   prothese: {
@@ -12787,7 +12787,7 @@ const PACKS = {
     salaire: 14,
     fixes: 620,
     nbSal: 2,
-    tresor: 2500,
+    tresor: 1e3,
     fixesDetail: "loyer, four, mat\xE9riel, \xE9nergie"
   },
   assp: {
@@ -12803,7 +12803,7 @@ const PACKS = {
     salaire: 12.2,
     fixes: 120,
     nbSal: 3,
-    tresor: 1500,
+    tresor: 1e3,
     fixesDetail: "bureau, t\xE9l\xE9phone, assurance"
   },
   aepa: {
@@ -12819,7 +12819,7 @@ const PACKS = {
     salaire: 12.2,
     fixes: 360,
     nbSal: 3,
-    tresor: 2e3,
+    tresor: 1e3,
     fixesDetail: "loyer, repas, jeux, assurance"
   }
 };
@@ -13289,6 +13289,7 @@ const ENG = /* @__PURE__ */ (() => {
   }
   const stockOn = (g, f) => !!g.options.stock && STOCKP.includes(f.pack);
   const kitPrice = (g, f, p) => r2(p.mat * GAMME[f.gamme].cout * g.mods.cout);
+  const surcharge = (f) => f.cash < -1500 ? 20 : f.cash < 0 ? 10 : 0;
   const CHARGES = 0.3, ANNONCE = 150, FORMATION = 250, ENQUETE = 50, ETUDE = 40, PSY = 60, SEGETUDE = 50;
   const SEGS = {
     eco: { nom: "Petit budget", eM: 1.45, fit: { eco: 1.5, std: 1, prem: 0.5 }, repW: 0.7, attente: "des prix bas, une prestation simple et rapide", px: 0.8 },
@@ -13405,7 +13406,7 @@ const ENG = /* @__PURE__ */ (() => {
       pack: packId,
       cash: pack.tresor,
       rep: DF(g).rep,
-      pub: 0,
+      pub: 130,
       prices,
       gamme: "std",
       horaires: "normal",
@@ -13555,7 +13556,8 @@ const ENG = /* @__PURE__ */ (() => {
       const pack = PK(g, f.pack);
       const r = rng(g.seed + w * 7919 + hash(f.token));
       const d = f.dec = sanitizeDec(g, f, f.dec);
-      const c = ctx[f.token] = { r, pack, cost: { primes: 0, formation: 0, recrut: 0, indem: 0, pub: d.pub, enquetes: 0 }, msgs: [], fired: [], hired: null, trained: null };
+      const kS = 1 + surcharge(f) / 100;
+      const c = ctx[f.token] = { r, pack, kS, cost: { primes: 0, formation: 0, recrut: 0, indem: 0, pub: Math.round(d.pub * kS), enquetes: 0 }, msgs: [], fired: [], hired: null, trained: null };
       f.prices = __spreadValues({}, d.prices);
       f.gamme = d.gamme;
       f.horaires = d.horaires;
@@ -13665,7 +13667,7 @@ const ENG = /* @__PURE__ */ (() => {
         const s = f.staff.find((x) => x.id === d.training);
         if (s) {
           c.trained = s;
-          c.cost.formation = FORMATION;
+          c.cost.formation = Math.round(FORMATION * c.kS);
         }
       }
       if (d.hire) {
@@ -13680,11 +13682,12 @@ const ENG = /* @__PURE__ */ (() => {
         c.msgs.push({ t: "rh", m: `${s.nom} rejoint l'\xE9quipe cette semaine (p\xE9riode d'int\xE9gration).` });
       }
       f.candidates = [];
-      if (d.annonce) c.cost.recrut += ANNONCE;
-      if (d.survey) c.cost.enquetes += ENQUETE;
-      if (d.study) c.cost.enquetes += ETUDE;
-      if (d.segstudy) c.cost.enquetes += SEGETUDE;
-      if (d.psy) c.cost.enquetes += PSY;
+      if (d.annonce) c.cost.recrut += Math.round(ANNONCE * c.kS);
+      if (d.survey) c.cost.enquetes += Math.round(ENQUETE * c.kS);
+      if (d.study) c.cost.enquetes += Math.round(ETUDE * c.kS);
+      if (d.segstudy) c.cost.enquetes += Math.round(SEGETUDE * c.kS);
+      if (d.psy) c.cost.enquetes += Math.round(PSY * c.kS);
+      if (c.kS > 1) c.msgs.push({ t: "alerte", m: `Tr\xE9sorerie n\xE9gative : vos fournisseurs et prestataires vous facturent +${surcharge(f)} % sur la publicit\xE9, les formations, les annonces et les \xE9tudes.` });
       const sickIdx = sick && f.staff.length ? Math.floor(r() * f.staff.length) : -1;
       c.cap = 0;
       c.present = [];
@@ -13723,11 +13726,13 @@ const ENG = /* @__PURE__ */ (() => {
           const S = SEGS[sid], es = e * S.eM;
           const attr = group.map((f) => {
             const pr = f.prices[p.k] / p.ref;
-            const pubF = 1 + 0.45 * (1 - Math.exp(-f.pub / 350));
+            const pubF = 0.82 + 0.85 * (1 - Math.exp(-f.pub / 260));
+            const qual = f.staff.length ? f.staff.reduce((a, x) => a + x.skill, 0) / f.staff.length : 1;
+            const qualF = Math.pow(qual, sid === "prem" ? 3 : sid === "std" ? 1.2 : 0.3);
             const fit = pack.simple ? GAMME[f.gamme].attr : Math.max(...acc.map((a) => SEGS[a].fit[f.gamme] * (a === sid ? 1 : 0.9)));
             const repF = Math.pow(0.5 + f.rep / 100, S.repW);
             const cheapPenalty = sid === "prem" && pr < 0.85 ? 0.75 : 1;
-            return Math.pow(pr, -es) * repF * pubF * (f.horaires === "elargi" ? 1.08 : 1) * fit * cheapPenalty;
+            return Math.pow(pr, -es) * repF * pubF * qualF * (f.horaires === "elargi" ? 1.08 : 1) * fit * cheapPenalty;
           });
           const vAttr = [Math.pow(vRatio[0], -es) * (g.mods.lowcost ? 0.92 : 1) * (pack.simple ? 1 : Math.max(...acc.map((a) => SEGS[a].fit[g.mods.lowcost ? "eco" : "std"]))), Math.pow(vRatio[1], -es) * 1.02 * (pack.simple ? 1 : Math.max(...acc.map((a) => SEGS[a].fit.std)))];
           const sum = attr.reduce((a, b) => a + b, 0) + vAttr[0] + vAttr[1];
@@ -13839,7 +13844,7 @@ const ENG = /* @__PURE__ */ (() => {
         c.msgs.push({ t: "alerte", m: `${s.nom} a pos\xE9 sa d\xE9mission et quitte l'entreprise d\xE8s maintenant.` });
         f.staff.forEach((x) => x.mot -= 2);
       }
-      f.pub = r2(f.pub * 0.5 + d.pub);
+      f.pub = r2(f.pub * 0.55 + d.pub);
       const pool = [];
       if (lostRatio > 0.05) pool.push("attente", "attente");
       if (pr > 1.12) pool.push("prix", "prix");
@@ -14374,6 +14379,7 @@ const ENG = /* @__PURE__ */ (() => {
       nom: f.nom,
       pack: f.pack,
       cash: f.cash,
+      surcharge: surcharge(f),
       prices: f.prices,
       gamme: f.gamme,
       horaires: f.horaires,
@@ -14455,7 +14461,7 @@ const ENG = /* @__PURE__ */ (() => {
   const qcmPlanned = (g) => !!g.options.qcm && qcmWeeks(g).includes(g.week);
   const qcmOnAt = (g, w) => !(g.qcmOff && g.qcmOff[w]) && (g.qcmOn && g.qcmOn[w] || g.qcmForce === w || !!g.options.qcm && qcmWeeks(g).includes(w));
   const qcmOpen = (g) => g.phase === "decide" && qcmOnAt(g, g.week);
-  return { BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { surcharge, BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== "undefined") module.exports = ENG;
 const NET = (() => {
@@ -15098,6 +15104,16 @@ const NET = (() => {
         this.choosePack(m.packs);
         return;
       }
+      if (m.t === "kicked") {
+        store.set("eco-student", null);
+        try {
+          this.net.close();
+        } catch (e) {
+        }
+        this.net = null;
+        $("#root").innerHTML = `<div class="center"><div class="card" style="max-width:480px"><h2>Tu as \xE9t\xE9 retir\xE9\xB7e de la partie</h2><p>L'enseignant t'a retir\xE9\xB7e de cette partie. Demande-lui si tu dois la rejoindre \xE0 nouveau.</p><button onclick="location.reload()">Retour \xE0 l'accueil</button></div></div>`;
+        return;
+      }
       if (m.t === "err") {
         const el = $("#jmsg");
         if (el) {
@@ -15339,17 +15355,26 @@ const NET = (() => {
     last() {
       return this.me.results[this.me.results.length - 1];
     },
+    kS() {
+      return 1 + (this.me && this.me.surcharge || 0) / 100;
+    },
+    cst(v) {
+      const sc = this.me && this.me.surcharge || 0;
+      return sc ? `${Math.round(v * (1 + sc / 100))} \u20AC <b style="color:#c0392b">(+${sc} %)</b>` : `${v} \u20AC`;
+    },
     estCost() {
       const d = this.dec, me = this.me;
       let c = 0;
       for (const v of Object.values(d.primes)) c += v * (1 + ENG.CHARGES);
-      if (d.annonce) c += ENG.ANNONCE;
-      if (d.training) c += ENG.FORMATION;
-      c += d.pub || 0;
-      if (d.survey) c += ENG.ENQUETE;
-      if (d.study) c += ENG.ETUDE;
-      if (d.segstudy) c += ENG.SEGETUDE;
-      if (d.psy) c += ENG.PSY;
+      let o = 0;
+      if (d.annonce) o += ENG.ANNONCE;
+      if (d.training) o += ENG.FORMATION;
+      o += +d.pub || 0;
+      if (d.survey) o += ENG.ENQUETE;
+      if (d.study) o += ENG.ETUDE;
+      if (d.segstudy) o += ENG.SEGETUDE;
+      if (d.psy) o += ENG.PSY;
+      c += o * this.kS();
       for (const id of d.fire) {
         const s = me.staff.find((x) => x.id === id);
         if (s) c += s.wage * 70;
@@ -15605,14 +15630,14 @@ const NET = (() => {
       const staff = me.staff.map((s) => `<div class="sal"><div class="row"><div class="av" style="background:${colorOf(s.nom)}">${esc(s.nom[0])}</div><div><b>${esc(s.nom)}</b>${s.newbie ? ' <span class="pill">Nouveau\xB7elle</span>' : ""}<div class="tiny mut">${esc(pack.metierSal)} \xB7 ${eur(s.wage, 2)} brut / h</div><div class="tiny mut">Derni\xE8re augmentation : ${s.wsr === 0 ? "cette semaine" : s.wsr > s.since ? `il y a plus de ${s.wsr} semaines` : `il y a ${s.wsr} semaine${s.wsr > 1 ? "s" : ""}`}</div></div></div>
       <label>Augmentation<select data-k="raises.${s.id}"><option value="0">Aucune</option>${[3, 5, 10].map((v) => `<option value="${v}" ${d.raises[s.id] == v ? "selected" : ""}>+${v} % (${eur(s.wage * v / 100 * 35 * 1.3)}/sem.)</option>`).join("")}</select></label>
       <label>Prime<select data-k="primes.${s.id}"><option value="0">Aucune</option>${[50, 100, 200].map((v) => `<option value="${v}" ${d.primes[s.id] == v ? "selected" : ""}>${v} \u20AC</option>`).join("")}</select></label>
-      ${pack.simple ? "" : `<label class="ck"><input type="checkbox" data-k="training.${s.id}" ${d.training === s.id ? "checked" : ""}> Former (${ENG.FORMATION} \u20AC, 1 jour d'absence)</label>`}
+      ${pack.simple ? "" : `<label class="ck"><input type="checkbox" data-k="training.${s.id}" ${d.training === s.id ? "checked" : ""}> Former (${this.cst(ENG.FORMATION)}, 1 jour d'absence)</label>`}
       <label class="ck"><input type="checkbox" data-k="fire.${s.id}" ${d.fire.includes(s.id) ? "checked" : ""}> Se s\xE9parer de ce salari\xE9 (indemnit\xE9 ${eur(s.wage * 70)})</label></div>`).join("");
       const cands = me.candidates.length ? `<div class="card" style="margin-top:16px"><h3>Candidatures re\xE7ues</h3><p class="small mut">Choisis un\xB7e candidat\xB7e : il ou elle commence cette semaine, mais aura besoin d'une semaine d'int\xE9gration.</p><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(230px,1fr))">
       ${me.candidates.map((c) => `<label class="cand"><input type="radio" name="hire" data-k="hire" value="${c.id}" ${d.hire === c.id ? "checked" : ""}><b>${esc(c.nom)}</b><span class="small">${esc(c.diplome)} \xB7 ${c.exp ? c.exp + " an" + (c.exp > 1 ? "s" : "") + " d'exp\xE9rience" : "D\xE9butant\xB7e"}</span><span class="small">Salaire demand\xE9 : <b>${eur(c.wage, 2)}</b> / h</span><span class="tiny mut">Entretien : ${esc(c.comment)}</span></label>`).join("")}
       <label class="cand"><input type="radio" name="hire" data-k="hire" value="none" ${!d.hire ? "checked" : ""}><b>Ne recruter personne</b></label></div></div>` : "";
       return `<h2>Ton \xE9quipe (${me.staff.length})</h2>${me.guide ? `<div class="tip">\u{1F4A1} Conseil : regarde depuis quand tes salari\xE9s n'ont pas \xE9t\xE9 augment\xE9s, et lis les signaux dans \xAB Ce qui s'est pass\xE9 \xBB.</div>` : ""}<div class="staff">${staff || "<p>Tu n'as plus aucun salari\xE9 !</p>"}</div>${cands}
       <div class="card" style="margin-top:16px"><h3>Actions RH</h3>
-      <div class="opt"><label class="row"><input type="checkbox" data-k="annonce" ${d.annonce ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> Publier une offre d'emploi (${ENG.ANNONCE} \u20AC) : les candidatures arrivent la semaine prochaine</label></div>
+      <div class="opt"><label class="row"><input type="checkbox" data-k="annonce" ${d.annonce ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> Publier une offre d'emploi (${this.cst(ENG.ANNONCE)}) : les candidatures arrivent la semaine prochaine</label></div>
       <div class="opt"><label class="row"><input type="checkbox" data-k="interviews" ${d.interviews ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> Faire des entretiens individuels (gratuit, mais 1 h de travail en moins par salari\xE9)</label></div>
       ${pack.simple ? "" : `<div class="opt"><span>Heures suppl\xE9mentaires pour toute l'\xE9quipe (pay\xE9es +25 %)</span><div class="choices">${[0, 4, 8].map((v) => `<label class="choice"><input type="radio" name="ot" data-k="ot" value="${v}" ${d.ot == v ? "checked" : ""}>${v ? "+" + v + " h / semaine" : "Aucune"}</label>`).join("")}</div></div>`}</div>`;
     },
@@ -15620,7 +15645,7 @@ const NET = (() => {
       const d = this.dec, me = this.me;
       const ch = (k, opts) => `<div class="choices">${opts.map(([v, l]) => `<label class="choice"><input type="radio" name="${k}" data-k="${k}" value="${v}" ${d[k] == v ? "checked" : ""}>${l}</label>`).join("")}</div>`;
       return `<h2>Commercial</h2>
-      <div class="card opt"><h3>Publicit\xE9 cette semaine</h3><p class="small mut">Affiches, r\xE9seaux sociaux, flyers\u2026</p>${ch("pub", [[0, "Aucune"], [100, "100 \u20AC"], [250, "250 \u20AC"], [500, "500 \u20AC"]])}</div>
+      <div class="card opt"><h3>Publicit\xE9 cette semaine</h3><p class="small mut">Affiches, r\xE9seaux sociaux, flyers\u2026</p>${ch("pub", [[0, "Aucune"], [100, this.cst(100)], [250, this.cst(250)], [500, this.cst(500)]])}</div>
       <div class="card opt"><h3>Gamme de produits</h3><p class="small mut">\xC9conomique : produits 30 % moins chers, prestation plus rapide (20 % de temps en moins). Premium : produits 45 % plus chers, prestation plus soign\xE9e (10 % de temps en plus). Chaque gamme n'attire pas la m\xEAme client\xE8le : le quartier compte des petits budgets, une client\xE8le classique et une client\xE8le exigeante. ${me.aide >= 1 ? "Ton prix doit \xEAtre coh\xE9rent avec ta gamme." : ""} L'\xE9tude de march\xE9 (onglet \xC9tudes) te dit qui vit dans le quartier.</p>${ch("gamme", [["eco", "\xC9conomique"], ["std", "Standard"], ["prem", "Premium"]])}</div>
       <div class="card opt"><h3>Horaires d'ouverture</h3>${ch("horaires", [["normal", "Horaires normaux"], ["elargi", "Horaires \xE9largis (soir\xE9e et samedi)"]])}</div>`;
     },
@@ -15696,10 +15721,10 @@ const NET = (() => {
         return out.join("");
       }).join("");
       return `<h2>\xC9tudes et informations</h2><p class="mut">S'informer co\xFBte, mais d\xE9cider \xE0 l'aveugle co\xFBte souvent plus cher. Les r\xE9sultats arrivent avec ceux de la semaine.</p>
-      <div class="card opt"><label class="row"><input type="checkbox" data-k="survey" ${d.survey ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> Enqu\xEAte de satisfaction clients (${ENG.ENQUETE} \u20AC)</label>
-      ${pack.simple ? "" : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> \xC9tude des prix des concurrents (${ENG.ETUDE} \u20AC)</label>
-      <label class="row"><input type="checkbox" data-k="segstudy" ${d.segstudy ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> \xC9tude de march\xE9 : les types de client\xE8le du quartier et leurs attentes (${ENG.SEGETUDE} \u20AC)</label>`}
-      <label class="row"><input type="checkbox" data-k="psy" ${d.psy ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> \xC9tude du prix psychologique dans le quartier (${ENG.PSY} \u20AC) : \xE0 quel prix les clients ach\xE8tent le plus volontiers</label>
+      <div class="card opt"><label class="row"><input type="checkbox" data-k="survey" ${d.survey ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> Enqu\xEAte de satisfaction clients (${this.cst(ENG.ENQUETE)})</label>
+      ${pack.simple ? "" : `<label class="row"><input type="checkbox" data-k="study" ${d.study ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> \xC9tude des prix des concurrents (${this.cst(ENG.ETUDE)})</label>
+      <label class="row"><input type="checkbox" data-k="segstudy" ${d.segstudy ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> \xC9tude de march\xE9 : les types de client\xE8le du quartier et leurs attentes (${this.cst(ENG.SEGETUDE)})</label>`}
+      <label class="row"><input type="checkbox" data-k="psy" ${d.psy ? "checked" : ""} style="min-height:auto;width:20px;height:20px"> \xC9tude du prix psychologique dans le quartier (${this.cst(ENG.PSY)}) : \xE0 quel prix les clients ach\xE8tent le plus volontiers</label>
 </div>
       <h3 style="margin-top:18px">Informations obtenues</h3>${infos || `<p class="mut">Aucune pour l'instant.</p>`}`;
     },
@@ -16153,10 +16178,26 @@ const NET = (() => {
       if (g.phase === "brief" && g.deadline && el) el.textContent = fmtTime((g.deadline - Date.now()) / 1e3);
       if (g.paused && el) el.textContent = "\u23F8 Pause";
     },
+    kick(token) {
+      const g = this.g, f = g.firms[token];
+      if (!f) return;
+      for (const [cid, t] of Object.entries(this.conns)) if (t === token) {
+        this.net.send(cid, { t: "kicked" });
+        delete this.conns[cid];
+      }
+      g.kicked = (g.kicked || []).concat(token);
+      delete g.firms[token];
+      g.order = g.order.filter((t) => t !== token);
+      if (this.sel === token) this.sel = null;
+      this.save();
+      this.renderGame();
+      this.toScreen();
+    },
     onMsg(id, m) {
       const g = this.g;
       if (!m || typeof m !== "object") return;
       if (m.t === "hello") {
+        if (m.token && (g.kicked || []).includes(m.token)) return this.net.send(id, { t: "kicked" });
         let f2 = m.token && g.firms[m.token];
         if (!f2 && m.name && m.firm) f2 = Object.values(g.firms).find((x) => x.student.toLowerCase() === String(m.name).trim().toLowerCase() && x.nom.toLowerCase() === String(m.firm).trim().toLowerCase());
         if (!f2) {
@@ -16460,7 +16501,7 @@ const NET = (() => {
       ${g.paused ? `<div class="msg news" style="font-size:18px">\u23F8 <b>Partie en pause.</b> Les \xE9l\xE8ves voient un \xE9cran de pause. Vous pouvez fermer cet onglet : rouvrez plus tard ce lien, cliquez sur \xAB Reprendre cette partie \xBB, puis sur \xAB \u25B6 Reprendre \xBB. Pour changer de PC, cliquez sur \xAB \u{1F4BE} Sauvegarder \xBB et importez le fichier sur l'autre PC. Les \xE9l\xE8ves se reconnectent avec le code, leur pr\xE9nom et le nom de leur entreprise.</div>` : ""}
       ${g.phase === "decide" && g.events.some((e) => e.week === g.week) ? `<div class="msg news">\xC9v\xE8nement(s) cette semaine : ${g.events.filter((e) => e.week === g.week).map((e) => `<b>${esc(EVENEMENTS[e.id].nom)}</b>${e.manual ? "" : " (pr\xE9vu par le sc\xE9nario)"} <button class="ghost" data-unev="${e.id}" style="padding:2px 8px;min-height:auto">\u2715 annuler</button>`).join(" \xB7 ")}<br><span class="tiny">Un clic sur \u{1F3B2} remplace l'\xE9v\xE8nement tir\xE9 au hasard au lieu de l'ajouter.</span></div>` : ""}
       <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>M\xE9tier</th><th>Valid\xE9</th><th class="n">CA sem.</th><th class="n">R\xE9sultat sem.</th><th class="n">Tr\xE9sorerie</th><th class="n">Rentab.</th><th class="n">Salari\xE9s</th><th class="n">Motiv.*</th><th class="n">R\xE9put.*</th><th class="n">Planning</th><th>Vrai probl\xE8me* / diagnostic de l'\xE9l\xE8ve</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des \xE9l\xE8ves\u2026</td></tr>'}</table></div>
-      <p class="tiny mut">* Valeurs cach\xE9es aux \xE9l\xE8ves (sur 100). Cliquez sur une ligne pour le d\xE9tail.</p></div>
+      <p class="tiny mut">* Valeurs cach\xE9es aux \xE9l\xE8ves (sur 100). Cliquez sur une ligne pour le d\xE9tail (ou pour retirer un joueur).</p></div>
       ${sf ? this.detail(sf) : ""}</div>`;
       if (draft.txt && $("#msgtxt") && !this.msgOk) {
         $("#msgtxt").value = draft.txt;
@@ -16622,6 +16663,14 @@ const NET = (() => {
         this.sel = this.sel === tr.dataset.t ? null : tr.dataset.t;
         this.renderGame();
       });
+      const kb = $("#kick");
+      if (kb) kb.onclick = () => {
+        if (kb.dataset.sure) this.kick(kb.dataset.t);
+        else {
+          kb.dataset.sure = "1";
+          kb.textContent = "Confirmer : retirer d\xE9finitivement ?";
+        }
+      };
       this.onTick();
     },
     setPanel() {
@@ -16640,7 +16689,7 @@ const NET = (() => {
     },
     detail(f) {
       const g = this.g, pack = PACKS[f.pack];
-      return `<div class="card" style="margin-top:16px"><h2>${esc(f.nom)} <span class="mut small">(${esc(f.student)}, ${esc(pack.nom)})</span></h2>
+      return `<div class="card" style="margin-top:16px"><h2>${esc(f.nom)} <span class="mut small">(${esc(f.student)}, ${esc(pack.nom)})</span> <button class="ghost" id="kick" data-t="${f.token}" style="float:right;color:#c0392b">\u{1F6AB} Retirer ce joueur</button></h2>
       <div class="two"><div><h3>\xC9quipe (valeurs cach\xE9es)</h3><table><tr><th>Salari\xE9</th><th class="n">\u20AC/h</th><th class="n">Motiv.</th><th class="n">Fatigue</th><th class="n">Comp\xE9t.</th><th class="n">Sans augm.</th><th>Attente</th></tr>
       ${f.staff.map((s) => `<tr><td>${esc(s.nom)}</td><td class="n">${s.wage.toFixed(2)}</td><td class="n ${s.mot < 45 ? "neg" : ""}">${Math.round(s.mot)}</td><td class="n">${Math.round(s.fatigue)}</td><td class="n">${s.skill.toFixed(2)}</td><td class="n">${s.wsr} sem.</td><td class="small">${esc(SOUHAITS[s.wish])}</td></tr>`).join("")}</table>
       <h3 style="margin-top:14px">Prix</h3><p class="small">${ENG.PK(g, f.pack).prestations.map((p) => `${esc(p.nom)} : <b>${eur(f.prices[p.k], 2)}</b> (prix id\xE9al ${eur(p.ref)})${ENG.stockOn(g, f) ? ` \xB7 stock : ${f.stock[p.k]} kits` : ""}`).join("<br>")}</p>

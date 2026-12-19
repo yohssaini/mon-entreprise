@@ -21,6 +21,7 @@ const ENG = (() => {
   }
   const stockOn = (g, f) => !!g.options.stock && STOCKP.includes(f.pack);
   const kitPrice = (g, f, p) => r2(p.mat * GAMME[f.gamme].cout * g.mods.cout);
+  const surcharge = f => f.cash < -1500 ? 20 : f.cash < 0 ? 10 : 0;
   const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 50, ETUDE = 40, PSY = 60, SEGETUDE = 50;
   // Segments de clientèle (métiers non simplifiés) : sensibilité au prix et préférence de gamme
   const SEGS = {
@@ -92,7 +93,7 @@ const ENG = (() => {
     const stock = {}; pack.prestations.forEach(p => stock[p.k] = Math.round(p.base * DF(g).stock));
     g.firms[token] = {
       token, student: String(student).slice(0, 30), nom: String(nomEnt).slice(0, 40), pack: packId,
-      cash: pack.tresor, rep: DF(g).rep, pub: 0, prices, gamme: 'std', horaires: 'normal', ot: 0,
+      cash: pack.tresor, rep: DF(g).rep, pub: 130, prices, gamme: 'std', horaires: 'normal', ot: 0,
       staff, candidates: [], cum: { ca: 0, res: 0 }, results: [], diag: [], qcm: [], seenQ: [], hints: [],
       validated: false, dec: null, rank: null, prevRank: null, avatar: null, stock, order: null, docs: null, loan: null, paie: mkPaie(r, pack, staff[0]), paieRes: null
     };
@@ -192,7 +193,8 @@ const ENG = (() => {
       const pack = PK(g, f.pack);
       const r = rng(g.seed + w * 7919 + hash(f.token));
       const d = f.dec = sanitizeDec(g, f, f.dec);
-      const c = ctx[f.token] = { r, pack, cost: { primes: 0, formation: 0, recrut: 0, indem: 0, pub: d.pub, enquetes: 0 }, msgs: [], fired: [], hired: null, trained: null };
+      const kS = 1 + surcharge(f) / 100;
+      const c = ctx[f.token] = { r, pack, kS, cost: { primes: 0, formation: 0, recrut: 0, indem: 0, pub: Math.round(d.pub * kS), enquetes: 0 }, msgs: [], fired: [], hired: null, trained: null };
       f.prices = { ...d.prices }; f.gamme = d.gamme; f.horaires = d.horaires; f.ot = d.ot;
       c.stockCash = 0; c.cost.avoir = 0; c.cost.perteFact = 0; c.cost.port = 0; c.cost.litige = 0;
       if (stockOn(g, f)) {
@@ -256,7 +258,7 @@ const ENG = (() => {
         const s = f.staff.find(x => x.id === id); if (!s) continue;
         s.boost += amt / 15 * (s.wish === 'reconnaissance' ? 1.8 : 1); c.cost.primes += amt * (1 + CHARGES);
       }
-      if (d.training) { const s = f.staff.find(x => x.id === d.training); if (s) { c.trained = s; c.cost.formation = FORMATION; } }
+      if (d.training) { const s = f.staff.find(x => x.id === d.training); if (s) { c.trained = s; c.cost.formation = Math.round(FORMATION * c.kS); } }
       // embauche
       if (d.hire) {
         const cand = f.candidates.find(x => x.id === d.hire);
@@ -266,11 +268,12 @@ const ENG = (() => {
         c.msgs.push({ t: 'rh', m: `${s.nom} rejoint l'équipe cette semaine (période d'intégration).` });
       }
       f.candidates = [];
-      if (d.annonce) c.cost.recrut += ANNONCE;
-      if (d.survey) c.cost.enquetes += ENQUETE;
-      if (d.study) c.cost.enquetes += ETUDE;
-      if (d.segstudy) c.cost.enquetes += SEGETUDE;
-      if (d.psy) c.cost.enquetes += PSY;
+      if (d.annonce) c.cost.recrut += Math.round(ANNONCE * c.kS);
+      if (d.survey) c.cost.enquetes += Math.round(ENQUETE * c.kS);
+      if (d.study) c.cost.enquetes += Math.round(ETUDE * c.kS);
+      if (d.segstudy) c.cost.enquetes += Math.round(SEGETUDE * c.kS);
+      if (d.psy) c.cost.enquetes += Math.round(PSY * c.kS);
+      if (c.kS > 1) c.msgs.push({ t: 'alerte', m: `Trésorerie négative : vos fournisseurs et prestataires vous facturent +${surcharge(f)} % sur la publicité, les formations, les annonces et les études.` });
       // absences
       const sickIdx = sick && f.staff.length ? Math.floor(r() * f.staff.length) : -1;
       c.cap = 0; c.present = [];
@@ -306,11 +309,13 @@ const ENG = (() => {
           const S = SEGS[sid], es = e * S.eM;
           const attr = group.map(f => {
             const pr = f.prices[p.k] / p.ref;
-            const pubF = 1 + 0.45 * (1 - Math.exp(-f.pub / 350));
+            const pubF = 0.82 + 0.85 * (1 - Math.exp(-f.pub / 260));
+            const qual = f.staff.length ? f.staff.reduce((a, x) => a + x.skill, 0) / f.staff.length : 1;
+            const qualF = Math.pow(qual, sid === 'prem' ? 3 : sid === 'std' ? 1.2 : 0.3);
             const fit = pack.simple ? GAMME[f.gamme].attr : Math.max(...acc.map(a => SEGS[a].fit[f.gamme] * (a === sid ? 1 : 0.9)));
             const repF = Math.pow(0.5 + f.rep / 100, S.repW);
             const cheapPenalty = sid === 'prem' && pr < 0.85 ? 0.75 : 1;
-            return Math.pow(pr, -es) * repF * pubF * (f.horaires === 'elargi' ? 1.08 : 1) * fit * cheapPenalty;
+            return Math.pow(pr, -es) * repF * pubF * qualF * (f.horaires === 'elargi' ? 1.08 : 1) * fit * cheapPenalty;
           });
           const vAttr = [Math.pow(vRatio[0], -es) * (g.mods.lowcost ? 0.92 : 1) * (pack.simple ? 1 : Math.max(...acc.map(a => SEGS[a].fit[g.mods.lowcost ? 'eco' : 'std']))), Math.pow(vRatio[1], -es) * 1.02 * (pack.simple ? 1 : Math.max(...acc.map(a => SEGS[a].fit.std)))];
           const sum = attr.reduce((a, b) => a + b, 0) + vAttr[0] + vAttr[1];
@@ -409,7 +414,7 @@ const ENG = (() => {
         c.msgs.push({ t: 'alerte', m: `${s.nom} a posé sa démission et quitte l'entreprise dès maintenant.` });
         f.staff.forEach(x => x.mot -= 2);
       }
-      f.pub = r2(f.pub * 0.5 + d.pub);
+      f.pub = r2(f.pub * 0.55 + d.pub);
       // avis clients
       const pool = [];
       if (lostRatio > 0.05) pool.push('attente', 'attente');
@@ -751,7 +756,7 @@ const ENG = (() => {
     const pack = PK(g, f.pack);
     const strip = res => { if (!res) return null; const { _true, ...rest } = res; return rest; };
     return {
-      token: f.token, student: f.student, nom: f.nom, pack: f.pack, cash: f.cash, prices: f.prices, gamme: f.gamme, horaires: f.horaires, ot: f.ot,
+      token: f.token, student: f.student, nom: f.nom, pack: f.pack, cash: f.cash, surcharge: surcharge(f), prices: f.prices, gamme: f.gamme, horaires: f.horaires, ot: f.ot,
       staff: f.staff.map(s => ({ id: s.id, nom: s.nom, wage: s.wage, wsr: s.wsr, since: s.since, newbie: s.newbie > 0 })),
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
@@ -784,6 +789,6 @@ const ENG = (() => {
   const qcmOnAt = (g, w) => !(g.qcmOff && g.qcmOff[w]) && ((g.qcmOn && g.qcmOn[w]) || g.qcmForce === w || (!!g.options.qcm && qcmWeeks(g).includes(w)));
   const qcmOpen = g => g.phase === 'decide' && qcmOnAt(g, g.week);
 
-  return { BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { surcharge, BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;
