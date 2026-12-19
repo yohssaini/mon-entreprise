@@ -30,7 +30,7 @@ const ENG = (() => {
     let dispo = 1;
     if (L) { const sv = Object.values(L.served || {}).reduce((a, b) => a + b, 0), ls = Object.values(L.lost || {}).reduce((a, b) => a + b, 0); dispo = 1 - 0.8 * (ls / Math.max(1, sv + ls)); }
     const rep = 0.5 + f.rep / 100;
-    return Math.pow(skill * mood * dispo * rep, 0.25);
+    return { serv: Math.sqrt(skill * mood), rep, dispo };
   }
   const surcharge = f => f.cash < -1500 ? 20 : f.cash < 0 ? 10 : 0;
   const CHARGES = 0.30, ANNONCE = 150, FORMATION = 250, ENQUETE = 50, ETUDE = 40, PSY = 60, SEGETUDE = 50;
@@ -206,10 +206,12 @@ const ENG = (() => {
       const d = f.dec = sanitizeDec(g, f, f.dec);
       const kS = 1 + surcharge(f) / 100;
       if (!pack.simple) {
-        const T = { 0: null, 100: 0.15, 250: 0.25, 500: 0.33 }[d.pub || 0];
-        const n0 = f.noto || 0;
-        f.noto = T === null ? Math.max(-0.30, Math.min(n0, 0.10) - 0.10) : (n0 < T ? T : Math.max(T, n0 - 0.10));
-        f.noto = Math.round(f.noto * 100) / 100;
+        // publicité : effet de la semaine + la moitié de l'effet précédent ; sans pub, érosion cumulée des clients non fidèles
+        const E = { 0: 0, 100: 0.06, 250: 0.10, 500: 0.14 }[d.pub || 0] || 0;
+        f.noto = Math.round(((f.noto || 0) * 0.5 + E) * 1000) / 1000;
+        f.erosion = f.erosion ?? 1;
+        f.erosion = d.pub > 0 ? Math.min(1, f.erosion + 0.035) : Math.max(0.5, f.erosion * 0.935);
+        f.erosion = Math.round(f.erosion * 1000) / 1000;
       }
       const c = ctx[f.token] = { r, pack, kS, cost: { primes: 0, formation: 0, recrut: 0, indem: 0, pub: Math.round(d.pub * kS), enquetes: 0 }, msgs: [], fired: [], hired: null, trained: null };
       f.prices = { ...d.prices }; f.gamme = d.gamme; f.horaires = d.horaires; f.ot = d.ot;
@@ -314,7 +316,7 @@ const ENG = (() => {
       const group = firms.filter(f => f.pack === pid);
       const n = group.length + 2;
       const curve = g.scenario.courbe[Math.min(w - 1, g.scenario.courbe.length - 1)];
-      const e = g.scenario.sens * DF(g).sens;
+      const e = g.scenario.sens * DF(g).sens * 2.35;   // calibré : prix +10 % ≈ ventes −20 % au niveau 2
       for (const p of pack.prestations) {
         const vPrice = p.ref * (g.mods.lowcost ? 0.8 : 1) * (1 + 0.01 * (w - 1));
         const ratios = group.map(f => f.prices[p.k] / p.ref).concat([vPrice / p.ref, p.ref * (1 + 0.01 * (w - 1)) / p.ref]);
@@ -334,7 +336,8 @@ const ENG = (() => {
             const cheapPenalty = sid === 'prem' && pr < 0.85 ? 0.75 : 1;
             if (acc.length === 3) {
               // 20 % de clients mobiles : la qualité de service compte double par rapport au prix
-              return Math.pow(pr, -es) * Math.pow(svcQ(f), 2 * es) * (f.horaires === 'elargi' ? 1.08 : 1) * cheapPenalty;
+              const q = svcQ(f);
+              return Math.pow(pr, -es) * Math.pow(q.serv, 2 * es) * Math.pow(q.rep, es) * Math.pow(q.dispo, es) * (f.horaires === 'elargi' ? 1.08 : 1) * cheapPenalty;
             }
             return Math.pow(pr, -es) * repF * pubF * qualF * (f.horaires === 'elargi' ? 1.08 : 1) * fit * cheapPenalty;
           });
@@ -349,12 +352,12 @@ const ENG = (() => {
         group.forEach(f => {
           const c = ctx[f.token];
           const loyal = 0.3 * total / n * clamp(f.rep / 60, 0.6, 1.1);   // 30 % de fidèles
-          let v = (c.dem[p.k] + loyal) * (0.95 + c.r() * 0.1);
+          let v = (c.dem[p.k] * (f.erosion ?? 1) * (1 + (f.noto || 0)) + loyal) * (0.95 + c.r() * 0.1);
           f.dem0 = f.dem0 || {};
           const prev = f.dem0[p.k];
           if (prev > 0) v = clamp(v, prev * 0.7, prev * 1.3);            // au plus 30 % de clients qui changent d'une semaine à l'autre
           f.dem0[p.k] = v;
-          c.dem[p.k] = v * (1 + (f.noto || 0));                          // notoriété (publicité)
+          c.dem[p.k] = v;
         });
         g._mkt = g._mkt || {}; g._mkt[p.k] = r2((group.reduce((s, f) => s + f.prices[p.k], 0) + vPrice + p.ref * (1 + 0.01 * (w - 1))) / n);
       }
