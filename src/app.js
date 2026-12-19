@@ -435,9 +435,9 @@ const Student = {
       ${pack.prestations.map(p => `<div class="price"><div><b>${esc(p.nom)}</b><div class="tiny mut">Durée : ${p.min} min${p.note ? ' · ' + esc(p.note) : ''}<br>Produits / matériaux : ${eur(p.mat * ENG.GAMME[me.gamme].cout, 2)}${!pack.simple ? ' (gamme ' + ENG.GAMME[me.gamme].nom.toLowerCase() + ')' : ''}</div></div>
         <div><input type="number" step="0.5" min="1" data-k="prices.${p.k}" value="${d.prices[p.k]}"> €</div>
         <div class="small">${L ? `Semaine ${L.week} : <b>${L.served[p.k]}</b> servi·e·s, <b class="${L.lost[p.k] ? 'neg' : ''}">${L.lost[p.k]}</b> refusé·e·s faute de place` : ''}
-        ${full ? `<div class="tiny mut" style="margin-top:4px">Coût de revient estimé : produits ${eur(cr[p.k].mat, 2)} + main-d'œuvre ${eur(cr[p.k].mo, 2)} + part des frais fixes ${eur(cr[p.k].fixe, 2)} = <b>${eur(cr[p.k].total, 2)}</b></div>` : ''}</div></div>`).join('')}
-      <div class="card" style="margin-top:18px"><h3>Aide au calcul</h3><p class="small">Coût d'une minute de travail (salaire moyen + 30 % de charges) : <b>${eur(cr.coutMin, 2)}</b>.<br>Charges fixes : <b>${eur(pack.fixes)}</b> par semaine (${esc(pack.fixesDetail)}).</p>
-      ${full ? '' : '<p class="small mut">À toi de calculer le coût de revient : produits + (durée × coût d\'une minute) + une part des charges fixes.</p>'}</div>`;
+</div></div>`).join('')}
+      ${me.aide >= 1 ? `<div class="card" style="margin-top:18px"><h3>Aide au calcul</h3>${me.aide >= 2 ? `<p class="small">Coût d'une minute de travail (salaire moyen + 30 % de charges) : <b>${eur(cr.coutMin, 2)}</b>.</p>` : ''}
+      <p class="small mut">À toi de calculer le coût de revient avec le dossier : produits + (durée × coût d'une minute) + une part des charges fixes. Puis applique le coefficient de la branche.</p></div>` : ''}`;
   },
   tab_equipe() {
     const me = this.me, pack = this.pack(), d = this.dec;
