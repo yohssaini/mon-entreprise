@@ -588,10 +588,10 @@ const ENG = (() => {
     if (f.docs && f.docs.err && (B === BOTS.excellent || B === BOTS.bon)) d.contest = true;
     return d;
   }
-  function addBots(g, profiles, perPack) {
-    let i = 0;
-    for (const pk of g.packs) for (let k = 0; k < perPack; k++) {
-      const prof = profiles[(i++) % profiles.length];
+  function addBots(g, plan) {
+    let i = 0; const cnt = {};
+    for (const { pack: pk, prof, n } of plan) for (let j = 0; j < n; j++) {
+      i++; const key = pk + prof; cnt[key] = (cnt[key] || 0) + 1; const k = cnt[key] - 1;
       const tok = 'bot' + i + Math.random().toString(36).slice(2, 6);
       const f = addFirm(g, tok, BOTS[prof].nom, BOTS[prof].nom + ' ' + (k + 1) + ' (' + (PACKS[pk].court || pk) + ')', pk);
       f.bot = prof; f.paieRes = (prof === 'excellent' || prof === 'bon') ? 'ok' : 'ko';

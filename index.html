@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-19.9">
+<meta name="version" content="2026-12-19.10">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -1306,10 +1306,10 @@ const ENG = (() => {
     if (f.docs && f.docs.err && (B === BOTS.excellent || B === BOTS.bon)) d.contest = true;
     return d;
   }
-  function addBots(g, profiles, perPack) {
-    let i = 0;
-    for (const pk of g.packs) for (let k = 0; k < perPack; k++) {
-      const prof = profiles[(i++) % profiles.length];
+  function addBots(g, plan) {
+    let i = 0; const cnt = {};
+    for (const { pack: pk, prof, n } of plan) for (let j = 0; j < n; j++) {
+      i++; const key = pk + prof; cnt[key] = (cnt[key] || 0) + 1; const k = cnt[key] - 1;
       const tok = 'bot' + i + Math.random().toString(36).slice(2, 6);
       const f = addFirm(g, tok, BOTS[prof].nom, BOTS[prof].nom + ' ' + (k + 1) + ' (' + (PACKS[pk].court || pk) + ')', pk);
       f.bot = prof; f.paieRes = (prof === 'excellent' || prof === 'bon') ? 'ok' : 'ko';
@@ -2271,10 +2271,12 @@ const Prof = {
         <label class="row" style="font-weight:500"><input type="checkbox" id="np" checked style="min-height:auto;width:20px;height:20px"> Fiche de paie avec une erreur à trouver pendant le briefing</label>
         <details id="cust"><summary><b>Personnaliser les chiffres</b> (sinon : version standard)</summary><div id="custbox" class="grid" style="margin-top:10px"></div></details>
         <button>Créer la partie</button>
-        <details id="simd" style="margin-top:6px"><summary><b>🧪 Simulation sans élèves</b> (essayer une configuration ou faire une démonstration)</summary>
-          <div class="card" style="margin-top:10px"><p class="small mut" style="margin-top:0">Le jeu crée des entreprises virtuelles avec différents styles de gestion, avec les réglages choisis ci-dessus.</p>
-          <div class="row"><label class="small">Entreprises virtuelles par métier<select id="sbn"><option>2</option><option>3</option><option selected>4</option><option>6</option><option>8</option></select></label></div>
-          <div class="small" style="margin:8px 0 4px"><b>Styles de gestion</b></div><div class="row small">${Object.entries(ENG.BOTS).map(([k, b]) => `<label class="row" style="font-weight:500"><input type="checkbox" name="sbp" value="${k}" ${['excellent', 'bon', 'correct', 'faible'].includes(k) ? 'checked' : ''} style="min-height:auto;width:18px;height:18px"> ${esc(b.nom)}</label>`).join('')}</div>
+        <details id="simd" style="margin-top:10px;width:min(1100px, calc(100vw - 90px))"><summary><b>🧪 Simulation sans élèves</b> (essayer une configuration ou faire une démonstration)</summary>
+          <div class="card" style="margin-top:10px"><p class="small mut" style="margin-top:0">Le jeu crée des entreprises virtuelles jouées par l’ordinateur. Les réglages de durée, de difficulté et de stocks sont ceux choisis ci-dessus ; les métiers sont ceux du tableau.</p>
+          <p class="small" style="margin:0 0 6px"><b>Nombre d'entreprises virtuelles par métier et par niveau de gestion</b> (0 = aucune)</p>
+          <div class="scroll"><table class="simgrid"><tr><th>Métier</th>${Object.entries(ENG.BOTS).map(([k, b]) => `<th class="n small">${esc(b.nom)}</th>`).join('')}<th class="n">Total</th></tr>
+          ${Object.values(PACKS).map(p => `<tr><td><b>${esc(p.nom)}</b></td>${Object.keys(ENG.BOTS).map(k => `<td class="n"><input type="number" min="0" max="8" step="1" data-sb="${p.id}|${k}" value="${!p.simple && ['excellent', 'bon', 'correct', 'faible'].includes(k) ? 1 : 0}" style="width:58px;min-height:34px;padding:4px 6px;text-align:center"></td>`).join('')}<td class="n"><b data-sbt="${p.id}">0</b></td></tr>`).join('')}</table></div>
+          <p class="tiny mut">« Haut de gamme » et « Petits prix » ne changent rien dans les métiers simplifiés (pas de gamme de produits).</p>
           <div class="row" style="margin-top:12px"><button type="button" id="simnow">⚡ Résultat immédiat</button><button type="button" class="sec" id="simdemo">▶ Démonstration semaine par semaine</button><button type="button" class="ghost" id="simcmp">📊 Comparer les 5 niveaux de difficulté</button></div>
           <div id="simout"></div></div></details></form>
         <p class="small" style="margin-top:14px">Reprendre une partie sauvegardée sur un autre PC : <input type="file" id="imp" accept=".json,application/json"></p></div>
@@ -2304,18 +2306,20 @@ const Prof = {
       this.save(); this.open();
     });
     const simCfg = () => {
-      const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
-      const profs = [...document.querySelectorAll('input[name=sbp]:checked')].map(x => x.value);
-      if (!packs.length || !profs.length) { $('#simout').innerHTML = '<p class="neg small">Choisis au moins un métier et un style de gestion.</p>'; return null; }
-      return { packs, profs, n: +$('#sbn').value, opts: { packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: 0, stock: $('#ns').checked, aide: +$('#na').value, diff: +$('#ndf').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, paie: false, qcm: false, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null } };
+      const plan = [...document.querySelectorAll('[data-sb]')].map(el => { const [pack, prof] = el.dataset.sb.split('|'); return { pack, prof, n: Math.max(0, Math.min(8, Math.floor(+el.value || 0))) }; }).filter(x => x.n > 0);
+      const packs = [...new Set(plan.map(x => x.pack))];
+      if (!plan.length) { $('#simout').innerHTML = '<p class="neg small">Mets au moins une entreprise dans le tableau.</p>'; return null; }
+      return { packs, plan, opts: { packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: 0, stock: $('#ns').checked, aide: +$('#na').value, diff: +$('#ndf').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, paie: false, qcm: false, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null } };
     };
     const mkSim = (c, extra) => {
       const used = this.games(); let code; do { code = 'S' + Math.random().toString(36).slice(2, 5).toUpperCase(); } while (used[code]);
       const g = ENG.newGame({ code, ...c.opts, ...(extra || {}) }); g.sim = true; g.label = '🧪 Simulation'; g.options.auto = false;
-      ENG.addBots(g, c.profs, c.n);
+      ENG.addBots(g, c.plan);
       for (const f of Object.values(g.firms)) { const l = PERSOS.LIST[f.pack]; f.avatar = l[Math.floor(Math.random() * l.length)].id; }
       g.phase = 'decide'; g.week = 1; g.deadline = null; return g;
     };
+    const sbTot = () => Object.values(PACKS).forEach(p => { const t = [...document.querySelectorAll(`[data-sb^="${p.id}|"]`)].reduce((a, e) => a + (+e.value || 0), 0); const el = document.querySelector(`[data-sbt="${p.id}"]`); if (el) el.textContent = t; });
+    document.querySelectorAll('[data-sb]').forEach(el => el.oninput = sbTot); sbTot();
     $('#simnow').onclick = () => { const c = simCfg(); if (!c) return; const g = mkSim(c); while (g.phase !== 'end') { ENG.botsPlay(g); ENG.simulateWeek(g); g.week++; if (g.week > g.weeks) g.phase = 'end'; } this.g = g; this.save(); this.open(); };
     $('#simdemo').onclick = () => { const c = simCfg(); if (!c) return; this.g = mkSim(c); this.save(); this.open(); };
     $('#simcmp').onclick = () => {
