@@ -6,6 +6,8 @@ const eur = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr
 const pct = v => (Math.round(v * 10) / 10).toLocaleString('fr-FR') + ' %';
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }, del(k) { try { localStorage.removeItem(k); } catch (e) { } } };
 const ROOT = $('#root');
+const DEVMODE = { get() { return store.get('eco-mode') || (matchMedia('(max-width: 700px)').matches || /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'mobile' : 'pc'); }, set(m) { store.set('eco-mode', m); this.apply(); }, apply() { const m = this.get(); document.body.classList.toggle('mobile', m === 'mobile'); document.body.classList.toggle('pc', m === 'pc'); } };
+DEVMODE.apply();
 const COLORS = ['#e8590c', '#1c7ed6', '#d6336c', '#2b8a3e', '#7048e8', '#f59f00', '#0ca678', '#c2255c', '#3b5bdb', '#e67700', '#5c940d', '#ae3ec9'];
 const colorOf = s => COLORS[ENG.hash(s) % COLORS.length];
 const baseUrl = () => location.href.split('#')[0];
@@ -104,6 +106,7 @@ const Home = {
       <div class="side">
         <h2>Rejoindre la partie</h2>
         <form class="form" id="jf">
+          <div><label>Je joue sur</label><div class="modepick"><label><input type="radio" name="devm" value="pc" ${DEVMODE.get() === 'pc' ? 'checked' : ''}>💻 Ordinateur</label><label><input type="radio" name="devm" value="mobile" ${DEVMODE.get() === 'mobile' ? 'checked' : ''}>📱 Téléphone</label></div></div>
           <label>Code de la partie<input id="jcode" class="code-in" maxlength="4" autocomplete="off" required value="${esc(saved?.code || '')}"></label>
           <label>Ton prénom<input id="jname" maxlength="30" required value="${esc(saved?.student || '')}"></label>
           <label>Nom de ton entreprise<input id="jfirm" maxlength="40" required value="${esc(saved?.firm || '')}" placeholder="ex. Studio Lina"></label>
@@ -113,6 +116,7 @@ const Home = {
         </form>
       </div></div>`;
     $('#tutogo').onclick = () => Tuto.open();
+    document.querySelectorAll('input[name=devm]').forEach(x => x.onchange = () => DEVMODE.set(x.value));
     $('#jf').addEventListener('submit', e => { e.preventDefault(); Student.connect($('#jcode').value.trim().toUpperCase(), $('#jname').value.trim(), $('#jfirm').value.trim()); });
     if (saved?.code && saved?.token) $('#jmsg').textContent = 'Tu étais connecté·e à la partie ' + saved.code + '. Clique sur Rejoindre pour revenir dans ton entreprise.';
   }
@@ -199,11 +203,12 @@ const Student = {
     ROOT.innerHTML = `<div class="app">
       <div class="top"><div id="tav" class="tav"></div><div><div class="name" id="tname"></div><div class="tiny" id="tsub" style="opacity:.75"></div></div>
         <div class="kv"><b id="tweek"></b><span>semaine</span></div><div class="kv"><b id="tcash"></b><span>trésorerie</span></div><div class="kv"><b id="trank"></b><span>classement</span></div>
-        <div class="sp"></div><span id="netst" class="tiny"></span><button class="ghost" id="thelp" style="color:#fff;border-color:#fff6">? Aide</button><div class="chrono" id="tchrono">–</div></div><div class="alert30 hide" id="alert30">⏰ Plus que 30 secondes : ta semaine va être validée automatiquement !</div>
+        <div class="sp"></div><span id="netst" class="tiny"></span><button class="ghost" id="tdev" style="color:#fff;border-color:#fff6" title="Changer d'affichage">${DEVMODE.get() === 'mobile' ? '💻' : '📱'}</button><button class="ghost" id="thelp" style="color:#fff;border-color:#fff6">? Aide</button><div class="chrono" id="tchrono">–</div></div><div class="alert30 hide" id="alert30">⏰ Plus que 30 secondes : ta semaine va être validée automatiquement !</div>
       <aside class="side"><nav class="nav" id="nav"></nav><div class="bigav" id="bigav"></div></aside>
       <main class="main" id="main"></main>
       <div class="bar" id="bar"></div></div><div id="pausebox" class="modal hide"><div class="card" style="text-align:center;max-width:460px"><div style="font-size:60px">⏸</div><h2>Partie en pause</h2><p>L'enseignant a mis la partie en pause. Ton entreprise est sauvegardée.</p><p class="small mut">Si la reprise a lieu un autre jour : rouvre ce lien, tape le même code, ton prénom et le nom de ton entreprise.</p></div></div>`;
     $('#thelp').onclick = () => Tuto.open();
+    $('#tdev').onclick = () => { DEVMODE.set(DEVMODE.get() === 'mobile' ? 'pc' : 'mobile'); $('#tdev').textContent = DEVMODE.get() === 'mobile' ? '💻' : '📱'; };
     clearInterval(this.tick); this.tick = setInterval(() => this.updChrono(), 500);
   },
   updChrono() {
@@ -474,8 +479,8 @@ const Student = {
       <div class="doc"><h4>Facture fournisseur n° ${esc(D.num)}</h4><table><tr><th>Article</th><th class="n">Qté</th><th class="n">P.U. HT</th><th class="n">Total HT</th></tr>${D.fact.map(l => `<tr><td>Kits ${esc(l.nom.toLowerCase())}</td><td class="n">${l.q}</td><td class="n">${eur(l.pu, 2)}</td><td class="n">${eur(l.q * l.pu, 2)}</td></tr>`).join('')}<tr><td>Frais de port</td><td></td><td></td><td class="n">${eur(me.port, 2)}</td></tr><tr><td><b>Total HT payé</b></td><td></td><td></td><td class="n"><b>${eur(D.totalFact, 2)}</b></td></tr></table></div></div>
       ${D.closed ? '' : `<label class="row" style="margin-top:12px"><input type="checkbox" data-k="contest" ${d.contest ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> <b>Contester cette facture</b> (si elle ne correspond pas à ce qui a été livré ou commandé). Une contestation injustifiée coûte 30 €. Sans contestation cette semaine, la facture est définitivement acceptée.</label>`}</div>` : '';
     return `<h2>Achats et stocks</h2>${me.guide ? '<div class="tip">💡 Conseil : commande à peu près ce que tu as consommé la semaine dernière. Compare toujours la facture au bon de livraison.</div>' : ''}<p class="mut">Chaque prestation consomme un kit de produits. Une commande passée cette semaine est livrée au début de la semaine suivante. Sans stock, pas de prestation ; trop de stock, des produits se perdent et ta trésorerie est bloquée.</p>
-      <div class="card"><div class="scroll"><table><tr><th>Kit de produits</th><th class="n">Stock actuel</th><th class="n">Consommé sem. dernière</th><th class="n">Prix du kit HT</th><th class="n">À commander (bon de commande)</th></tr>
-      ${pack.prestations.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td class="n ${me.guide && me.stock[p.k] < (L ? L.served[p.k] : p.base) ? 'neg' : ''}">${me.stock[p.k]}</td><td class="n">${L ? L.stock?.[p.k]?.conso ?? L.served[p.k] : '–'}</td><td class="n">${eur(me.kit[p.k], 2)}</td><td class="n"><input type="number" min="0" step="1" data-k="order.${p.k}" value="${d.order?.[p.k] || ''}" style="width:100px" placeholder="0"></td></tr>`).join('')}</table></div>
+      <div class="card"><div class="scroll"><table><tr><th>Kit de produits</th><th class="n">Stock</th><th class="n">À commander</th><th class="n">Conso. sem. passée</th><th class="n">Prix kit HT</th></tr>
+      ${pack.prestations.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td class="n ${me.guide && me.stock[p.k] < (L ? L.served[p.k] : p.base) ? 'neg' : ''}">${me.stock[p.k]}</td><td class="n"><input type="number" inputmode="numeric" min="0" step="1" data-k="order.${p.k}" value="${d.order?.[p.k] || ''}" style="width:80px" placeholder="0"></td><td class="n">${L ? L.stock?.[p.k]?.conso ?? L.served[p.k] : '–'}</td><td class="n">${eur(me.kit[p.k], 2)}</td></tr>`).join('')}</table></div>
       <p class="small" id="ordtot">${this.orderTotal()}</p><p class="tiny mut">Remise de 5 % sur une ligne de 50 kits ou plus. Frais de port : ${eur(me.port)} par commande. Attention : le stock actuel doit couvrir cette semaine, ta commande n'arrivera que la semaine prochaine.</p></div>
       ${docs}<h3 style="margin-top:18px">Facture client</h3>${facture}`;
   },

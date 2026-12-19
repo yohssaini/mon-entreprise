@@ -211,3 +211,32 @@ tr.sel{background:#fff9db}
   body{background:#fff}
 }
 .form label.row{display:flex!important;flex-direction:row;align-items:center;gap:10px}
+/* téléphone : automatique sous 700 px (sauf mode PC choisi), ou forcé par le mode téléphone */
+@media (max-width: 700px){
+  body:not(.pc) .main .card table,body:not(.pc) .main table.fiche{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+  body:not(.pc) .bar{padding:8px 10px;gap:8px}
+  body:not(.pc) .bar>div:first-child{display:flex;gap:6px;align-items:baseline;font-size:12px}
+  body:not(.pc) .bar>div:first-child .cost{font-size:13px}
+  body:not(.pc) .bar textarea{min-height:38px;height:38px;flex:1 1 100%;font-size:14px}
+  body:not(.pc) .bar #val,body:not(.pc) .bar #unval{flex:1 1 auto}
+  body:not(.pc) .modal .card,body:not(.pc) .modal>.box{padding:16px}
+}
+body.mobile .main .card table,body.mobile .main table.fiche{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
+body.mobile .bar{padding:8px 10px;gap:8px}
+body.mobile .bar>div:first-child{display:flex;gap:6px;align-items:baseline;font-size:12px}
+body.mobile .bar>div:first-child .cost{font-size:13px}
+body.mobile .bar textarea{min-height:38px;height:38px;flex:1 1 100%;font-size:14px}
+body.mobile .bar #val,body.mobile .bar #unval{flex:1 1 auto}
+body.mobile .modal .card,body.mobile .modal>.box{padding:16px}
+body.mobile .app{grid-template-columns:1fr!important}
+body.mobile .nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}
+body.mobile .nav button{flex:none}
+body.mobile .side{flex-direction:column}
+body.mobile .bigav{display:none}
+body.mobile .two{grid-template-columns:1fr}
+body.mobile .price{grid-template-columns:1fr}
+body.mobile .home{grid-template-columns:1fr}
+body.mobile .app{max-width:480px;margin:0 auto}
+.modepick{display:flex;gap:8px;margin:6px 0 2px}.modepick label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border:2px solid var(--line);border-radius:12px;padding:10px;cursor:pointer;font-weight:700;background:#fff;color:var(--ink)}.modepick input{display:none}.modepick label:has(input:checked){border-color:var(--pri);background:#e6f4f4}
+@media (max-width: 700px){body:not(.pc) .main table{font-size:13px}body:not(.pc) .main th,body:not(.pc) .main td{padding:6px 5px}body:not(.pc) .main table input{width:64px;min-height:36px;padding:4px 6px}}
+body.mobile .main table{font-size:13px}body.mobile .main th,body.mobile .main td{padding:6px 5px}body.mobile .main table input{width:64px;min-height:36px;padding:4px 6px}
