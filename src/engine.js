@@ -95,6 +95,9 @@ const ENG = (() => {
       staff, candidates: [], cum: { ca: 0, res: 0 }, results: [], diag: [], qcm: [], seenQ: [], hints: [],
       validated: false, dec: null, rank: null, prevRank: null, avatar: null, stock, order: null, docs: null, loan: null, paie: mkPaie(r, pack, staff[0]), paieRes: null
     };
+    // prix de départ : 12, 15 ou 20 % SOUS le coût de revient, tiré au hasard pour chaque prestation
+    const cr0 = coutRevient(g, g.firms[token]);
+    pack.prestations.forEach(p => { g.firms[token].prices[p.k] = Math.max(1, Math.round(cr0[p.k].total * (1 - pick(r, [0.12, 0.15, 0.2])) * 2) / 2); });
     g.order.push(token);
     return g.firms[token];
   }

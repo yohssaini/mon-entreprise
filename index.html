@@ -782,6 +782,9 @@ const ENG = (() => {
       staff, candidates: [], cum: { ca: 0, res: 0 }, results: [], diag: [], qcm: [], seenQ: [], hints: [],
       validated: false, dec: null, rank: null, prevRank: null, avatar: null, stock, order: null, docs: null, loan: null, paie: mkPaie(r, pack, staff[0]), paieRes: null
     };
+    // prix de départ : 12, 15 ou 20 % SOUS le coût de revient, tiré au hasard pour chaque prestation
+    const cr0 = coutRevient(g, g.firms[token]);
+    pack.prestations.forEach(p => { g.firms[token].prices[p.k] = Math.max(1, Math.round(cr0[p.k].total * (1 - pick(r, [0.12, 0.15, 0.2])) * 2) / 2); });
     g.order.push(token);
     return g.firms[token];
   }
@@ -2043,8 +2046,8 @@ const Prof = {
     ROOT.innerHTML = `<div class="prof"><div class="head"><h1>Espace enseignant</h1><span class="sp"></span><a href="#" class="small">← Accueil élève</a></div>
       <div class="card" style="max-width:420px;margin:30px auto;text-align:center"><h2>${has ? 'Code enseignant' : 'Choisis ton code enseignant'}</h2>
       <p class="small mut">${has ? 'Tape ton code à 4 chiffres.' : 'Ce code à 4 chiffres protège ton espace enseignant sur ce PC. Note-le bien.'}</p>
-      <form id="pinf" class="form"><input id="pin" class="code-in" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required style="text-align:center;font-size:32px;letter-spacing:10px">
-      ${has ? '' : '<input id="pin2" class="code-in" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required placeholder="Confirme" style="text-align:center;font-size:32px;letter-spacing:10px">'}
+      <form id="pinf" class="form"><input id="pin" type="password" class="code-in" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required style="text-align:center;font-size:32px;letter-spacing:10px">
+      ${has ? '' : '<input id="pin2" type="password" class="code-in" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" required placeholder="Confirme" style="text-align:center;font-size:32px;letter-spacing:10px">'}
       <div id="pinmsg" class="neg small"></div><button>${has ? 'Entrer' : 'Enregistrer mon code'}</button></form>
       ${has ? '<p class="tiny" style="margin-top:16px"><a href="#" id="pinreset">Code oublié ?</a></p>' : ''}</div></div>`;
     $('#pin').focus();
@@ -2100,7 +2103,7 @@ const Prof = {
         <label>Salaire mensuel brut d'un salarié (€)<input id="c-${id}-mensuel" type="number" min="1000" step="any" value="${v('c-' + id + '-mensuel', Math.round(p.salaire * 151.67))}"></label></div>
         <label>Taux de TVA indiqué aux élèves (%)<input id="c-${id}-tva" type="number" min="0" step="any" value="${v('c-' + id + '-tva', 20)}"></label>
         <div class="row">${p.prestations.map(x => `<label>Prix idéal : ${esc(x.nom)} (€ HT)<input id="c-${id}-ref-${x.k}" type="number" min="1" step="any" value="${v('c-' + id + '-ref-' + x.k, x.ref)}"></label>`).join('')}</div>
-        <p class="tiny mut">Le prix idéal est celui du marché. Les élèves démarrent 15 % en dessous.</p></div>`; }).join('');
+        <p class="tiny mut">Le prix idéal est celui du marché. Si les élèves ne changent rien, leurs prix de départ sont 12 à 20 % sous leur coût de revient (tirage au hasard par prestation).</p></div>`; }).join('');
     };
     document.querySelectorAll('input[name=pk]').forEach(i => i.addEventListener('change', custBox)); custBox();
     const upd = () => { $('#ntoL').classList.toggle('hide', $('#nt').value !== '0'); const w = this.calcWeeks(); $('#nwcalc').innerHTML = `→ <b>${w} semaines de jeu</b> de ${+$('#nd').value / 60} min chacune, pour une séance de ${this.totalMin()} min (prévu : 5 min d'installation et de bilan, ${+$('#nb').value / 60} min de briefing, 30 s de résultats par semaine${$('#nq').checked ? (w >= 6 ? ', 2 QCM de 2 min' : ', 1 QCM de 2 min') : ''}). Vous pourrez mettre en pause et reprendre un autre jour.`; };
