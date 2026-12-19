@@ -152,10 +152,10 @@ const Student = {
     if (this.net) this.net.close();
     this.net = NET.join(code, {
       onMsg: m => this.onMsg(m),
-      onStatus: s => {
+      onStatus: (s, why) => {
         this.status = s;
         const t = { ok: '', lent: 'Connexion lente… Si rien ne se passe après 20 secondes, le réseau bloque sans doute la connexion : essaie le partage de connexion 4G.', perdu: 'Connexion perdue, reconnexion…', introuvable: 'Partie introuvable : vérifie le code (l\'enseignant doit avoir ouvert la partie).', erreur: 'Problème réseau, nouvel essai…' }[s] || '';
-        const el = $('#jmsg') || $('#netst'); if (el) el.textContent = t;
+        const el = $('#jmsg') || $('#netst'); if (el) el.textContent = t + (s === 'erreur' && why ? ' (code : ' + why + ')' + (/Brave/.test(navigator.userAgent) || navigator.brave ? ' Avec Brave, désactive les « Shields » (icône du lion) pour ce site, ou utilise Chrome.' : '') : '');
         if ($('#jgo') && s !== 'ok' && s !== 'lent') $('#jgo').disabled = false;
       }
     });

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-19.11">
+<meta name="version" content="2026-12-19.12">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -4288,7 +4288,7 @@ const NET = (() => {
       return api;
     }
     const start = () => {
-      peer = new Peer(PREFIX + code.toLowerCase(), { debug: 0 });
+      peer = new Peer(PREFIX + code.toLowerCase(), Object.assign({ debug: 0 }, window.PEER_OPTS || {}));
       peer.on("open", () => {
         tries = 0;
         onOpen && onOpen("peer");
@@ -4432,7 +4432,7 @@ const NET = (() => {
       });
     };
     const makePeer = () => {
-      peer = new Peer({ debug: 0 });
+      peer = new Peer(Object.assign({ debug: 0 }, window.PEER_OPTS || {}));
       peer.on("open", connect);
       peer.on("disconnected", () => {
         try {
@@ -4446,7 +4446,7 @@ const NET = (() => {
           setTimeout(connect, 4e3);
           return;
         }
-        onStatus("erreur");
+        onStatus("erreur", err.type);
         if (["network", "server-error", "socket-error", "socket-closed"].includes(err.type)) setTimeout(() => {
           try {
             peer.destroy();
@@ -4692,11 +4692,11 @@ const NET = (() => {
       if (this.net) this.net.close();
       this.net = NET.join(code, {
         onMsg: (m) => this.onMsg(m),
-        onStatus: (s) => {
+        onStatus: (s, why) => {
           this.status = s;
           const t = { ok: "", lent: "Connexion lente\u2026 Si rien ne se passe apr\xE8s 20 secondes, le r\xE9seau bloque sans doute la connexion : essaie le partage de connexion 4G.", perdu: "Connexion perdue, reconnexion\u2026", introuvable: "Partie introuvable : v\xE9rifie le code (l'enseignant doit avoir ouvert la partie).", erreur: "Probl\xE8me r\xE9seau, nouvel essai\u2026" }[s] || "";
           const el = $("#jmsg") || $("#netst");
-          if (el) el.textContent = t;
+          if (el) el.textContent = t + (s === "erreur" && why ? " (code : " + why + ")" + (/Brave/.test(navigator.userAgent) || navigator.brave ? " Avec Brave, d\xE9sactive les \xAB Shields \xBB (ic\xF4ne du lion) pour ce site, ou utilise Chrome." : "") : "");
           if ($("#jgo") && s !== "ok" && s !== "lent") $("#jgo").disabled = false;
         }
       });

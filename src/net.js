@@ -19,7 +19,7 @@ const NET = (() => {
       return api;
     }
     const start = () => {
-      peer = new Peer(PREFIX + code.toLowerCase(), { debug: 0 });
+      peer = new Peer(PREFIX + code.toLowerCase(), Object.assign({ debug: 0 }, window.PEER_OPTS || {}));
       peer.on('open', () => { tries = 0; onOpen && onOpen('peer'); });
       peer.on('connection', conn => {
         conn.on('open', () => conns.set(conn.peer, conn));
@@ -75,12 +75,12 @@ const NET = (() => {
       conn.on('error', () => { });
     };
     const makePeer = () => {
-      peer = new Peer({ debug: 0 });
+      peer = new Peer(Object.assign({ debug: 0 }, window.PEER_OPTS || {}));
       peer.on('open', connect);
       peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
       peer.on('error', err => {
         if (err.type === 'peer-unavailable') { onStatus('introuvable'); setTimeout(connect, 4000); return; }
-        onStatus('erreur');
+        onStatus('erreur', err.type);
         if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) setTimeout(() => { try { peer.destroy(); } catch (e) { } makePeer(); }, 5000);
       });
     };
