@@ -784,7 +784,28 @@ const Prof = {
     else { g.phase = 'decide'; g.deadline = Date.now() + g.options.duree * 1000; }
     this.save(); this.broadcastPub(); this.toScreen(); this.renderGame();
   },
-  startWeek1() { const g = this.g; if (g.phase !== 'brief' || g.paused) return; g.phase = 'decide'; g.deadline = Date.now() + g.options.duree * 1000 + (ENG.qcmOpen(g) ? 120000 : 0); this.autoDone = false; this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
+  applyPlan() {
+    const g = this.g, P = g.plan && g.plan[g.week]; if (!P || g.week > g.weeks) return;
+    if (P.ev === 'rnd') { const here = g.events.filter(e => e.week === g.week).map(e => e.id); const pool = Object.keys(EVENEMENTS).filter(k => !here.includes(k)); if (pool.length) g.events.push({ week: g.week, id: pool[Math.floor(Math.random() * pool.length)], manual: true, rnd: true }); }
+    if (P.msg) { g.msgs = g.msgs || []; g.msgs.push({ id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), to: 'all', text: P.msg, kind: P.kind || 'info', week: g.week, at: Date.now() }); }
+    delete g.plan[g.week];
+  },
+  planPanel() {
+    const g = this.g; const from = g.phase === 'brief' || g.phase === 'lobby' ? 1 : g.week + 1;
+    const rows = [];
+    for (let w = from; w <= g.weeks; w++) {
+      const P = (g.plan || {})[w] || {}; const evs = g.events.filter(e => e.week === w);
+      const cur = P.ev === 'rnd' ? 'rnd' : evs.length ? evs[0].id : '';
+      rows.push(`<tr><td><b>Semaine ${w}</b></td>
+        <td><select data-pev="${w}"><option value="" ${cur === '' ? 'selected' : ''}>Aucun évènement</option><option value="rnd" ${cur === 'rnd' ? 'selected' : ''}>🎲 Au hasard (tiré au début de la semaine)</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${esc(e.nom)}</option>`).join('')}</select>${evs.length && !evs[0].manual ? '<div class="tiny mut">prévu par le scénario</div>' : ''}</td>
+        <td style="text-align:center"><input type="checkbox" data-pq="${w}" ${ENG.qcmOnAt(g, w) ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"></td>
+        <td><input data-pm="${w}" maxlength="300" value="${esc(P.msg || '')}" placeholder="Message affiché au début de la semaine (facultatif)" style="width:100%"></td></tr>`);
+    }
+    return `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3 style="margin-top:0">📅 Préparer les semaines suivantes</h3>
+      ${rows.length ? `<div class="scroll"><table><tr><th>Semaine</th><th>Évènement</th><th>QCM (+2 min)</th><th>Message à toute la classe</th></tr>${rows.join('')}</table></div>` : '<p class="mut">Plus de semaine à préparer.</p>'}
+      <p class="tiny mut" style="margin-bottom:0">Les changements sont enregistrés tout de suite. Les élèves ne voient l'évènement qu'au début de la semaine concernée. Pour la semaine en cours, utilise les boutons du haut.</p></div>`;
+  },
+  startWeek1() { const g = this.g; if (g.phase !== 'brief' || g.paused) return; g.phase = 'decide'; this.applyPlan(); g.deadline = Date.now() + g.options.duree * 1000 + (ENG.qcmOpen(g) ? 120000 : 0); this.autoDone = false; this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
   checkAllValidated() {
     const g = this.g; if (g.phase !== 'decide' || g.paused) return;
     const firms = g.order.map(t => g.firms[t]); const all = firms.length && firms.every(f => f.validated);
@@ -808,6 +829,7 @@ const Prof = {
     if (g.paused) return;
     ENG.simulateWeek(g); g.fullDeadline = null;
     g.week++;
+    this.applyPlan();
     if (g.week > g.weeks) { g.phase = 'end'; g.deadline = null; }
     else { g.deadline = Date.now() + g.options.duree * 1000 + 20000 + (ENG.qcmOpen(g) ? 120000 : 0); }
     this.autoDone = false;
@@ -827,7 +849,7 @@ const Prof = {
   addEvent(id, rnd) { const g = this.g; if (!EVENEMENTS[id] || g.events.some(e => e.week === g.week && e.id === id)) return; g.events.push({ week: g.week, id, manual: true, rnd: !!rnd }); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
   renderGame() {
     const g = this.g; if (!g || location.hash !== '#prof') return;
-    const draft = { txt: $('#msgtxt')?.value, to: $('#msgto')?.value, kind: $('#msgkind')?.value, focus: document.activeElement?.id === 'msgtxt' };
+    const draft = { txt: $('#msgtxt')?.value, to: $('#msgto')?.value, kind: $('#msgkind')?.value, focus: document.activeElement?.id === 'msgtxt', pm: [...document.querySelectorAll('[data-pm]')].map(e => [e.dataset.pm, e.value, document.activeElement === e]) };
     const firms = g.order.map(t => g.firms[t]);
     const nVal = firms.filter(f => f.validated).length;
     const auto = g.options.auto !== false;
@@ -856,7 +878,8 @@ const Prof = {
         ${g.phase === 'end' ? `<b style="font-size:20px">Partie terminée</b>` : ''}
         <span style="flex:1"></span>
         ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button><button class="ghost" id="qforce">${ENG.qcmOpen(g) ? '📝 QCM ouvert · le fermer (−2 min)' : '📝 Ouvrir le QCM cette semaine (+2 min)'}</button>` : ''}
-        ${g.phase !== 'end' ? '<button class="ghost" id="setb">⚙ Réglages</button>' : ''}<button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">⬅ Mes parties</button></div>
+        ${g.phase !== 'end' ? '<button class="ghost" id="planb">📅 Semaines suivantes</button><button class="ghost" id="setb">⚙ Réglages</button>' : ''}<button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">⬅ Mes parties</button></div>
+      ${this.showPlan && g.phase !== 'end' ? this.planPanel() : ''}
       ${this.showSet && g.phase !== 'end' ? this.setPanel() : ''}
       ${g.phase !== 'end' && firms.length ? `<div class="card row" style="margin-bottom:16px;align-items:flex-end"><div style="flex:1 1 320px"><b>📣 Envoyer un message aux élèves</b> <span class="small mut">(il s'affiche en grand sur leur écran)</span><textarea id="msgtxt" maxlength="500" style="width:100%;min-height:60px;margin-top:6px" placeholder="Ex. : Pensez à vérifier vos stocks avant de valider !"></textarea></div>
         <label class="small">Pour<select id="msgto"><option value="all">Toutes les entreprises</option>${g.order.map(t => `<option value="${t}" ${this.sel === t ? 'selected' : ''}>${esc(g.firms[t].nom)} (${esc(g.firms[t].student)})</option>`).join('')}</select></label>
@@ -868,6 +891,7 @@ const Prof = {
       <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail.</p></div>
       ${sf ? this.detail(sf) : ''}</div>`;
     if (draft.txt && $('#msgtxt') && !this.msgOk) { $('#msgtxt').value = draft.txt; if (draft.focus) $('#msgtxt').focus(); }
+    draft.pm.forEach(([w, v, f]) => { const e = document.querySelector(`[data-pm="${w}"]`); if (e) { e.value = v; if (f) e.focus(); } });
     if (draft.to && $('#msgto')) $('#msgto').value = draft.to; if (draft.kind && $('#msgkind')) $('#msgkind').value = draft.kind;
     if (this.msgOk) setTimeout(() => { this.msgOk = null; }, 3000);
     $('#scr').onclick = () => { const w = window.open(baseUrl() + '#ecran', 'ecran'); if (!w) location.hash = '#ecran'; setTimeout(() => this.toScreen(), 800); };
@@ -889,6 +913,17 @@ const Prof = {
       if (g.paused) g.paused.left = Math.max(0, g.paused.left + dt); else if (g.deadline) { g.deadline = Math.max(Date.now() + 10000, g.deadline + dt); if (g.fullDeadline) g.fullDeadline += dt; }
       this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
     $('#setb') && ($('#setb').onclick = () => { this.showSet = !this.showSet; this.renderGame(); });
+    $('#planb') && ($('#planb').onclick = () => { this.showPlan = !this.showPlan; this.renderGame(); });
+    const plan = w => { g.plan = g.plan || {}; return g.plan[w] = g.plan[w] || {}; };
+    document.querySelectorAll('[data-pev]').forEach(el => el.onchange = () => {
+      const w = +el.dataset.pev; g.events = g.events.filter(e => e.week !== w); const P = plan(w); delete P.ev;
+      if (el.value === 'rnd') P.ev = 'rnd'; else if (el.value) g.events.push({ week: w, id: el.value, manual: true });
+      this.save(); this.renderGame(); });
+    document.querySelectorAll('[data-pq]').forEach(el => el.onchange = () => {
+      const w = +el.dataset.pq; g.qcmOn = g.qcmOn || {}; g.qcmOff = g.qcmOff || {};
+      if (el.checked) { delete g.qcmOff[w]; g.qcmOn[w] = true; } else { delete g.qcmOn[w]; g.qcmOff[w] = true; }
+      this.save(); this.renderGame(); });
+    document.querySelectorAll('[data-pm]').forEach(el => el.onchange = () => { const P = plan(+el.dataset.pm); P.msg = el.value.trim().slice(0, 300); this.save(); });
     $('#setok') && ($('#setok').onclick = () => {
       const o = g.options; const nw = Math.max(g.week, Math.min(15, +$('#sw').value || g.weeks));
       g.weeks = nw; o.duree = +$('#sd').value; o.aide = +$('#sa').value; o.guide = o.aide > 0; o.aideCout = o.aide === 2; o.indiceMax = +$('#si').value; o.taux = +$('#st').value; o.diff = +$('#sdf').value;
