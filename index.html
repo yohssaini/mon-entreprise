@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-19.4">
+<meta name="version" content="2026-12-19.5">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -754,6 +754,7 @@ const ENG = (() => {
     5: { dem: 0.92, prod: 0.9, sens: 1.28, rep: 47, stock: 1.5, liv: 0.35, fact: 0.4, mot: 1.3 }
   };
   const DF = g => DIFF[g.options?.diff || 3];
+  const DIFF_NOMS = { 1: 'Découverte', 2: 'Facile', 3: 'Normal', 4: 'Difficile', 5: 'Expert' };
   const segsOf = g => g.segs || { eco: 0.3, std: 0.5, prem: 0.2 };
   const openOf = g => g.segOpen || { one: 0.5, two: 0.35, all: 0.15 };
   const NEIGH = { eco: ['std'], std: ['eco', 'prem'], prem: ['std'] };
@@ -1352,7 +1353,7 @@ const ENG = (() => {
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
       loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, aide: g.options.aide ?? (g.options.guide ? 2 : 0), cr: { coutMin: coutRevient(g, f).coutMin }, recos: g.phase === 'end' ? recos(g, f) : null, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
-      hints: f.hints, qcmDone: f.qcm.map(q => q.week), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
+      hints: f.hints, qcmDone: f.qcm.map(q => q.week), msgs: (g.msgs || []).filter(m => m.to === 'all' || m.to === f.token).slice(-20), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
       dec: f.dec
     };
   }
@@ -1376,9 +1377,10 @@ const ENG = (() => {
     return L.res > 0 && f.cash > 0 ? 'fier' : 'neutre';
   }
   const qcmWeeks = g => { const a = Math.max(2, Math.ceil(g.weeks * 0.45)); return g.weeks >= 6 ? [a, g.weeks - 1] : [a]; };
-  const qcmOpen = g => g.phase === 'decide' && (g.qcmForce === g.week || (g.options.qcm && qcmWeeks(g).includes(g.week)));
+  const qcmPlanned = g => !!g.options.qcm && qcmWeeks(g).includes(g.week);
+  const qcmOpen = g => g.phase === 'decide' && !(g.qcmOff && g.qcmOff[g.week]) && (g.qcmForce === g.week || qcmPlanned(g));
 
-  return { SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;
 
@@ -1644,8 +1646,9 @@ const Student = {
       if (first || prevWeeks !== this.me.results.length) { this.dec = this.me.dec ? JSON.parse(JSON.stringify(this.me.dec)) : this.defaultDec(); }
       if (first) this.renderShell();
       if (!first && prevWeeks !== -1 && prevWeeks < this.me.results.length) { this.tab = 'board'; this.showResultsSplash(); }
-      const key = JSON.stringify([m.pub.phase, m.pub.week, m.me.results.length, m.me.validated, m.pub.nextEvents, m.me.candidates.length, m.me.hints.length, m.me.qcmDone, m.me.staff.length, m.me.paieRes, !!m.me.loan]);
+      const key = JSON.stringify([m.pub.phase, m.pub.qcmOpen, m.pub.paused, m.pub.week, m.me.results.length, m.me.validated, m.pub.nextEvents, m.me.candidates.length, m.me.hints.length, m.me.qcmDone, m.me.staff.length, m.me.paieRes, !!m.me.loan]);
       if (first || key !== this.key) { this.key = key; this.render(); } else this.renderTop();
+      this.showMsgs();
       return;
     }
     if (m.t === 'qcm') { this.qcm = { qs: m.qs, answers: m.qs.map(() => -1) }; this.renderQcm(); return; }
@@ -1744,6 +1747,16 @@ const Student = {
     return `<div class="pick">${PERSOS.LIST[me.pack].map(p => `<button class="pk ${me.avatar === p.id ? 'on' : ''}" data-av="${p.id}">${PERSOS.draw(p.id, me.avatar === p.id ? 'joie' : 'neutre', 84)}<b>${esc(p.nom)}</b><span class="tiny">${esc(p.ton)}</span></button>`).join('')}</div>`;
   },
   bindPicker() { document.querySelectorAll('[data-av]').forEach(b => b.onclick = () => { this.me.avatar = b.dataset.av; this.net.send({ t: 'avatar', id: b.dataset.av }); this.render(); }); },
+  showMsgs() {
+    const seen = store.get('eco-seen') || [];
+    const m = (this.me.msgs || []).find(x => !seen.includes(x.id));
+    if (!m || $('#tmsg')) return;
+    const K = { info: ['📣', 'Message de ton enseignant', '#0d7680'], indice: ['💡', 'Indice de ton enseignant', '#f59f00'], conseil: ['👉', 'Recommandation de ton enseignant', '#1c7ed6'], bravo: ['🎉', 'Félicitations !', '#2b8a3e'], alerte: ['⚠', 'Attention !', '#e03131'] }[m.kind] || ['📣', 'Message de ton enseignant', '#0d7680'];
+    const div = document.createElement('div'); div.className = 'modal'; div.id = 'tmsg';
+    div.innerHTML = `<div class="card" style="max-width:640px;width:100%;text-align:center;border:4px solid ${K[2]}"><div style="font-size:64px;line-height:1">${K[0]}</div><h2 style="color:${K[2]};margin:8px 0">${K[1]}</h2><p style="font-size:24px;font-weight:700;white-space:pre-wrap;margin:10px 0 18px">${esc(m.text)}</p><button id="tmsgok">J'ai compris</button></div>`;
+    document.body.appendChild(div);
+    div.querySelector('#tmsgok').onclick = () => { store.set('eco-seen', [...(store.get('eco-seen') || []), m.id].slice(-200)); div.remove(); this.showMsgs(); };
+  },
   qcmAvailable() { return !!this.pub.qcmOpen && !this.me.qcmDone.includes(this.pub.week); },
   last() { return this.me.results[this.me.results.length - 1]; },
   estCost() {
@@ -2015,7 +2028,8 @@ const Student = {
   tab_journal() {
     const me = this.me;
     return `<h2>Journal de bord</h2><p class="mut">Tes diagnostics semaine après semaine. Relis-les : avais-tu vu juste ?</p>
-      ${me.diag.slice().reverse().map(x => `<div class="msg"><b>Semaine ${x.week}</b> : ${esc(x.text || '(pas de diagnostic)')}</div>`).join('') || '<p class="mut">Vide pour l\'instant.</p>'}`;
+      ${me.diag.slice().reverse().map(x => `<div class="msg"><b>Semaine ${x.week}</b> : ${esc(x.text || '(pas de diagnostic)')}</div>`).join('') || '<p class="mut">Vide pour l\'instant.</p>'}
+      ${(me.msgs || []).length ? `<h3 style="margin-top:18px">Messages de ton enseignant</h3>${me.msgs.slice().reverse().map(m => `<div class="msg news"><b>Semaine ${m.week}</b> : ${esc(m.text)}</div>`).join('')}` : ''}`;
   },
   renderQcm() {
     const q = this.qcm; const div = document.createElement('div'); div.className = 'modal'; div.id = 'qcmm';
@@ -2291,6 +2305,7 @@ const Prof = {
   addEvent(id, rnd) { const g = this.g; if (!EVENEMENTS[id] || g.events.some(e => e.week === g.week && e.id === id)) return; g.events.push({ week: g.week, id, manual: true, rnd: !!rnd }); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); },
   renderGame() {
     const g = this.g; if (!g || location.hash !== '#prof') return;
+    const draft = { txt: $('#msgtxt')?.value, to: $('#msgto')?.value, kind: $('#msgkind')?.value, focus: document.activeElement?.id === 'msgtxt' };
     const firms = g.order.map(t => g.firms[t]);
     const nVal = firms.filter(f => f.validated).length;
     const auto = g.options.auto !== false;
@@ -2318,13 +2333,21 @@ const Prof = {
         ${['brief', 'decide'].includes(g.phase) ? `<button class="${g.paused ? '' : 'sec'}" id="pause">${g.paused ? '▶ Reprendre la partie' : '⏸ Pause'}</button>` : ''}
         ${g.phase === 'end' ? `<b style="font-size:20px">Partie terminée</b>` : ''}
         <span style="flex:1"></span>
-        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button>${g.options.qcm && ENG.qcmWeeks(g).includes(g.week) ? '<span class="pill">QCM ouvert</span>' : `<button class="ghost" id="qforce">${g.qcmForce === g.week ? 'Fermer le QCM' : '📝 Ouvrir le QCM maintenant (+2 min)'}</button>`}` : ''}
-        <button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">⬅ Mes parties</button></div>
+        ${g.phase === 'decide' ? `<select id="ev"><option value="">Déclencher un évènement…</option>${Object.entries(EVENEMENTS).map(([k, e]) => `<option value="${k}">${esc(e.nom)}</option>`).join('')}</select><button class="ghost" id="evr">🎲 Évènement au hasard</button><button class="ghost" id="qforce">${ENG.qcmOpen(g) ? '📝 QCM ouvert · le fermer (−2 min)' : '📝 Ouvrir le QCM cette semaine (+2 min)'}</button>` : ''}
+        ${g.phase !== 'end' ? '<button class="ghost" id="setb">⚙ Réglages</button>' : ''}<button class="ghost" id="prtall">🖨 Bilans imprimables</button><button class="ghost" id="csv">Exporter (CSV)</button><button class="ghost" id="savef">💾 Sauvegarder</button><button class="ghost" id="quit">⬅ Mes parties</button></div>
+      ${this.showSet && g.phase !== 'end' ? this.setPanel() : ''}
+      ${g.phase !== 'end' && firms.length ? `<div class="card row" style="margin-bottom:16px;align-items:flex-end"><div style="flex:1 1 320px"><b>📣 Envoyer un message aux élèves</b> <span class="small mut">(il s'affiche en grand sur leur écran)</span><textarea id="msgtxt" maxlength="500" style="width:100%;min-height:60px;margin-top:6px" placeholder="Ex. : Pensez à vérifier vos stocks avant de valider !"></textarea></div>
+        <label class="small">Pour<select id="msgto"><option value="all">Toutes les entreprises</option>${g.order.map(t => `<option value="${t}" ${this.sel === t ? 'selected' : ''}>${esc(g.firms[t].nom)} (${esc(g.firms[t].student)})</option>`).join('')}</select></label>
+        <label class="small">Type<select id="msgkind"><option value="info">📣 Information</option><option value="indice">💡 Indice</option><option value="conseil">👉 Recommandation</option><option value="bravo">🎉 Félicitations</option><option value="alerte">⚠ Alerte</option></select></label>
+        <button id="msgsend">Envoyer</button>${this.msgOk ? `<span class="pos small">${this.msgOk}</span>` : ''}</div>` : ''}
       ${g.paused ? `<div class="msg news" style="font-size:18px">⏸ <b>Partie en pause.</b> Les élèves voient un écran de pause. Vous pouvez fermer cet onglet : rouvrez plus tard ce lien, cliquez sur « Reprendre cette partie », puis sur « ▶ Reprendre ». Pour changer de PC, cliquez sur « 💾 Sauvegarder » et importez le fichier sur l'autre PC. Les élèves se reconnectent avec le code, leur prénom et le nom de leur entreprise.</div>` : ''}
       ${g.phase === 'decide' && g.events.some(e => e.week === g.week) ? `<div class="msg news">Évènement(s) cette semaine : ${g.events.filter(e => e.week === g.week).map(e => `<b>${esc(EVENEMENTS[e.id].nom)}</b>${e.manual ? '' : ' (prévu par le scénario)'} <button class="ghost" data-unev="${e.id}" style="padding:2px 8px;min-height:auto">✕ annuler</button>`).join(' · ')}<br><span class="tiny">Un clic sur 🎲 remplace l'évènement tiré au hasard au lieu de l'ajouter.</span></div>` : ''}
       <div class="card"><div class="scroll"><table><tr><th>#</th><th>Entreprise</th><th>Métier</th><th>Validé</th><th class="n">CA sem.</th><th class="n">Résultat sem.</th><th class="n">Trésorerie</th><th class="n">Rentab.</th><th class="n">Salariés</th><th class="n">Motiv.*</th><th class="n">Réput.*</th><th class="n">Planning</th><th>Vrai problème* / diagnostic de l'élève</th></tr>${rows || '<tr><td colspan="13" class="mut">En attente des élèves…</td></tr>'}</table></div>
       <p class="tiny mut">* Valeurs cachées aux élèves (sur 100). Cliquez sur une ligne pour le détail.</p></div>
       ${sf ? this.detail(sf) : ''}</div>`;
+    if (draft.txt && $('#msgtxt') && !this.msgOk) { $('#msgtxt').value = draft.txt; if (draft.focus) $('#msgtxt').focus(); }
+    if (draft.to && $('#msgto')) $('#msgto').value = draft.to; if (draft.kind && $('#msgkind')) $('#msgkind').value = draft.kind;
+    if (this.msgOk) setTimeout(() => { this.msgOk = null; }, 3000);
     $('#scr').onclick = () => { const w = window.open(baseUrl() + '#ecran', 'ecran'); if (!w) location.hash = '#ecran'; setTimeout(() => this.toScreen(), 800); };
     $('#go') && ($('#go').onclick = () => this.startGame());
     $('#w1') && ($('#w1').onclick = () => this.startWeek1());
@@ -2337,12 +2360,39 @@ const Prof = {
     $('#pause') && ($('#pause').onclick = () => this.pause());
     $('#evr') && ($('#evr').onclick = () => this.randomEvent());
     document.querySelectorAll('[data-unev]').forEach(b => b.onclick = () => { g.events = g.events.filter(e => !(e.week === g.week && e.id === b.dataset.unev)); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
-    $('#qforce') && ($('#qforce').onclick = () => { g.qcmForce = g.qcmForce === g.week ? null : g.week; g.deadline = (g.deadline || Date.now()) + (g.qcmForce === g.week ? 120000 : -120000); this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
+    $('#qforce') && ($('#qforce').onclick = () => {
+      g.qcmOff = g.qcmOff || {}; const open = ENG.qcmOpen(g);
+      if (open) { g.qcmOff[g.week] = true; if (g.qcmForce === g.week) g.qcmForce = null; } else { delete g.qcmOff[g.week]; if (!ENG.qcmPlanned(g)) g.qcmForce = g.week; }
+      const dt = open ? -120000 : 120000;
+      if (g.paused) g.paused.left = Math.max(0, g.paused.left + dt); else if (g.deadline) { g.deadline = Math.max(Date.now() + 10000, g.deadline + dt); if (g.fullDeadline) g.fullDeadline += dt; }
+      this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
+    $('#setb') && ($('#setb').onclick = () => { this.showSet = !this.showSet; this.renderGame(); });
+    $('#setok') && ($('#setok').onclick = () => {
+      const o = g.options; const nw = Math.max(g.week, Math.min(15, +$('#sw').value || g.weeks));
+      g.weeks = nw; o.duree = +$('#sd').value; o.aide = +$('#sa').value; o.guide = o.aide > 0; o.aideCout = o.aide === 2; o.indiceMax = +$('#si').value; o.taux = +$('#st').value; o.diff = +$('#sdf').value;
+      this.showSet = false; this.save(); this.broadcastPub(); this.toScreen(); this.renderGame(); });
+    $('#msgsend') && ($('#msgsend').onclick = () => {
+      const txt = $('#msgtxt').value.trim(); if (!txt) return;
+      g.msgs = g.msgs || []; g.msgs.push({ id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), to: $('#msgto').value, text: txt.slice(0, 500), kind: $('#msgkind').value, week: g.week, at: Date.now() });
+      this.save(); this.broadcastPub(); this.msgOk = 'Message envoyé ✓'; this.renderGame(); });
     $('#auto') && ($('#auto').onchange = e => { g.options.auto = e.target.checked; this.save(); this.broadcastPub(); this.toScreen(); });
     $('#prtall').onclick = () => printHtml(g.order.map(t => { const f = g.firms[t]; return bilanHtml(ENG.studentView(g, f), f.diag.map(d => DIAG_LIB[d.vrai])); }).join('<div class="pbreak"></div>'));
     $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = '#prof'; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Retour au tableau de bord ? (la partie reste sauvegardée)'; } };
     document.querySelectorAll('tr[data-t]').forEach(tr => tr.onclick = () => { this.sel = this.sel === tr.dataset.t ? null : tr.dataset.t; this.renderGame(); });
     this.onTick();
+  },
+  setPanel() {
+    const g = this.g, o = g.options, sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    return `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3 style="margin-top:0">⚙ Réglages modifiables en cours de partie</h3>
+      <div class="row" style="align-items:flex-end">
+      <label class="small">Nombre de semaines<input id="sw" type="number" min="${g.week}" max="15" value="${g.weeks}" style="width:90px"></label>
+      <label class="small">Temps par semaine${sel('sd', [[240, '4 min'], [360, '6 min'], [480, '8 min'], [600, '10 min'], [720, '12 min']], o.duree)}</label>
+      <label class="small">Difficulté${sel('sdf', [1, 2, 3, 4, 5].map(k => [k, k + ' · ' + ENG.DIFF_NOMS[k]]), o.diff || 3)}</label>
+      <label class="small">Aide aux élèves${sel('sa', [[0, 'Aucune'], [1, 'Légère'], [2, 'Complète']], o.aide ?? (o.guide ? 2 : 0))}</label>
+      <label class="small">Force max. des indices${sel('si', [[1, 'Faible'], [2, 'Moyenne'], [3, 'Forte']], o.indiceMax || 3)}</label>
+      <label class="small">Taux des nouveaux prêts${sel('st', [[0.01, '1 %/sem.'], [0.02, '2 %/sem.'], [0.03, '3 %/sem.'], [0.05, '5 %/sem.']], o.taux || 0.02)}</label>
+      <button id="setok">Appliquer</button></div>
+      <p class="tiny mut" style="margin-bottom:0">Ces réglages s'appliquent à toutes les entreprises à partir de la prochaine simulation, ce qui garde la partie équitable. Le temps par semaine compte à partir de la semaine suivante. Les prêts déjà accordés gardent leur taux. Ce qui fausserait le jeu (métiers, stocks, trésorerie de départ, prix du marché) n'est pas modifiable.</p></div>`;
   },
   detail(f) {
     const g = this.g, pack = PACKS[f.pack];

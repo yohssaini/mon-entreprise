@@ -37,6 +37,7 @@ const ENG = (() => {
     5: { dem: 0.92, prod: 0.9, sens: 1.28, rep: 47, stock: 1.5, liv: 0.35, fact: 0.4, mot: 1.3 }
   };
   const DF = g => DIFF[g.options?.diff || 3];
+  const DIFF_NOMS = { 1: 'Découverte', 2: 'Facile', 3: 'Normal', 4: 'Difficile', 5: 'Expert' };
   const segsOf = g => g.segs || { eco: 0.3, std: 0.5, prem: 0.2 };
   const openOf = g => g.segOpen || { one: 0.5, two: 0.35, all: 0.15 };
   const NEIGH = { eco: ['std'], std: ['eco', 'prem'], prem: ['std'] };
@@ -635,7 +636,7 @@ const ENG = (() => {
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
       loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, aide: g.options.aide ?? (g.options.guide ? 2 : 0), cr: { coutMin: coutRevient(g, f).coutMin }, recos: g.phase === 'end' ? recos(g, f) : null, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
-      hints: f.hints, qcmDone: f.qcm.map(q => q.week), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
+      hints: f.hints, qcmDone: f.qcm.map(q => q.week), msgs: (g.msgs || []).filter(m => m.to === 'all' || m.to === f.token).slice(-20), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
       dec: f.dec
     };
   }
@@ -659,8 +660,9 @@ const ENG = (() => {
     return L.res > 0 && f.cash > 0 ? 'fier' : 'neutre';
   }
   const qcmWeeks = g => { const a = Math.max(2, Math.ceil(g.weeks * 0.45)); return g.weeks >= 6 ? [a, g.weeks - 1] : [a]; };
-  const qcmOpen = g => g.phase === 'decide' && (g.qcmForce === g.week || (g.options.qcm && qcmWeeks(g).includes(g.week)));
+  const qcmPlanned = g => !!g.options.qcm && qcmWeeks(g).includes(g.week);
+  const qcmOpen = g => g.phase === 'decide' && !(g.qcmOff && g.qcmOff[g.week]) && (g.qcmForce === g.week || qcmPlanned(g));
 
-  return { SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;
