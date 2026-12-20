@@ -241,3 +241,14 @@ body.mobile .app{max-width:480px;margin:0 auto}
 @media (max-width: 700px){body:not(.pc) .main table{font-size:13px}body:not(.pc) .main th,body:not(.pc) .main td{padding:6px 5px}body:not(.pc) .main table input{width:64px;min-height:36px;padding:4px 6px}}
 body.mobile .main table{font-size:13px}body.mobile .main th,body.mobile .main td{padding:6px 5px}body.mobile .main table input{width:64px;min-height:36px;padding:4px 6px}
 .ana{border-left:5px solid var(--line);padding:10px 12px;margin:10px 0;background:#fafafa;border-radius:8px;break-inside:avoid}.ana.ok{border-left-color:#2b8a3e}.ana.ko{border-left-color:#e8590c}.ana .anah{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:4px}.ana .anah>b{flex:1 1 220px}.ana .small{margin:3px 0}
+
+input[type=file]{max-width:100%;font-size:14px}
+.glcards{display:none}
+.glcard{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+@media(max-width:700px){.gltable{display:none}.glcards{display:block}}
+/* téléphone : tous les onglets visibles, sur plusieurs lignes */
+body.mobile .nav,body:not(.pc) .nav{flex-wrap:wrap;overflow-x:visible;gap:6px;padding:10px}
+@media(max-width:760px){.nav{flex-wrap:wrap;overflow-x:visible;gap:6px;padding:10px}.nav button{padding:8px 12px;font-size:15px;border:1px solid var(--line);border-radius:10px}}
+body.mobile .nav button{padding:8px 12px;font-size:15px;border:1px solid var(--line);border-radius:10px}
+body.mobile .bar>div:first-child,body:not(.pc) .bar>div:first-child{flex-wrap:wrap;display:block}
+body.mobile .bar>div:first-child.costs,body:not(.pc) .bar>div:first-child.costs{display:flex}

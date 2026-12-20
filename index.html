@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-20.6">
+<meta name="version" content="2026-12-20.8">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -248,6 +248,17 @@ body.mobile .app{max-width:480px;margin:0 auto}
 @media (max-width: 700px){body:not(.pc) .main table{font-size:13px}body:not(.pc) .main th,body:not(.pc) .main td{padding:6px 5px}body:not(.pc) .main table input{width:64px;min-height:36px;padding:4px 6px}}
 body.mobile .main table{font-size:13px}body.mobile .main th,body.mobile .main td{padding:6px 5px}body.mobile .main table input{width:64px;min-height:36px;padding:4px 6px}
 .ana{border-left:5px solid var(--line);padding:10px 12px;margin:10px 0;background:#fafafa;border-radius:8px;break-inside:avoid}.ana.ok{border-left-color:#2b8a3e}.ana.ko{border-left-color:#e8590c}.ana .anah{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline;margin-bottom:4px}.ana .anah>b{flex:1 1 220px}.ana .small{margin:3px 0}
+
+input[type=file]{max-width:100%;font-size:14px}
+.glcards{display:none}
+.glcard{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+@media(max-width:700px){.gltable{display:none}.glcards{display:block}}
+/* téléphone : tous les onglets visibles, sur plusieurs lignes */
+body.mobile .nav,body:not(.pc) .nav{flex-wrap:wrap;overflow-x:visible;gap:6px;padding:10px}
+@media(max-width:760px){.nav{flex-wrap:wrap;overflow-x:visible;gap:6px;padding:10px}.nav button{padding:8px 12px;font-size:15px;border:1px solid var(--line);border-radius:10px}}
+body.mobile .nav button{padding:8px 12px;font-size:15px;border:1px solid var(--line);border-radius:10px}
+body.mobile .bar>div:first-child,body:not(.pc) .bar>div:first-child{flex-wrap:wrap;display:block}
+body.mobile .bar>div:first-child.costs,body:not(.pc) .bar>div:first-child.costs{display:flex}
 </style></head>
 <body><div id="root"><div class="center"><p>Chargement du jeu…</p></div></div>
 <noscript>Ce jeu a besoin de JavaScript.</noscript>
@@ -15892,7 +15903,7 @@ const NET = (() => {
     },
     seuilsCard() {
       const me = this.me, V = this.seuilsVrais(), M = this.mesSeuils(), chk = this.seuilsChk;
-      const inp = (k, f) => `<input type="number" inputmode="numeric" min="0" step="1" data-seuil="${k}.${f}" value="${M[k] && M[k][f] != null ? M[k][f] : ""}" style="width:70px">`;
+      const inp = (k, f) => `<input type="number" inputmode="numeric" min="0" step="1" data-seuil="${k}.${f}" value="${M[k] && M[k][f] != null ? M[k][f] : ""}" style="width:54px;padding:6px 4px">`;
       const good = (k, f) => M[k] && M[k][f] != null && Math.abs(M[k][f] - V[k][f]) <= 1;
       let fb = "";
       if (chk && me.aide >= 1) {
@@ -15907,7 +15918,7 @@ const NET = (() => {
       return `<div class="card" style="margin-bottom:14px"><h3>Seuils de stock</h3>
       <p class="small">Donn\xE9es : le fournisseur livre <b>1 semaine</b> apr\xE8s la commande. Tu veux garder un stock de s\xE9curit\xE9 d'<b>une demi-semaine</b> de consommation. Tu commandes <b>chaque semaine</b>.</p>
       <p class="small mut">Stock minimum = stock de s\xE9curit\xE9 \xB7 Stock d'alerte = stock minimum + consommation pendant le d\xE9lai de livraison \xB7 Stock maximum = stock d'alerte + consommation d'une semaine.</p>
-      <div class="scroll"><table><tr><th>Kit</th><th class="n">Consommation habituelle / sem.</th><th class="n">Stock minimum</th><th class="n">Stock d'alerte</th><th class="n">Stock maximum</th></tr>
+      <div class="scroll"><table><tr><th>Kit</th><th class="n">Conso. /sem.</th><th class="n">Min.</th><th class="n">Alerte</th><th class="n">Max.</th></tr>
       ${this.pack().prestations.map((p) => `<tr><td>${esc(p.nom)}</td><td class="n">${V[p.k].C}</td>${["min", "al", "max"].map((f) => `<td class="n" ${bad(p.k, f) ? 'style="background:#fde2e2"' : ""}>${inp(p.k, f)}</td>`).join("")}</tr>`).join("")}</table></div>
       <button class="ghost" id="seuchk" style="margin-top:8px">${me.aide >= 1 ? "Enregistrer et v\xE9rifier" : "Enregistrer mes seuils"}</button>${fb}
       <p class="tiny mut">Tes seuils servent \xE0 afficher l'\xE9tat de chaque stock ci-dessous. Des seuils faux donnent de mauvais signaux.</p></div>`;
@@ -16127,7 +16138,7 @@ const NET = (() => {
       const list = Object.values(G).sort((a, b) => (b.saved || 0) - (a.saved || 0));
       const saved = null;
       ROOT.innerHTML = `<div class="prof"><div class="head"><h1>Espace enseignant</h1><span class="sp"></span><a href="#" class="small">\u2190 Accueil \xE9l\xE8ve</a></div>
-      ${list.length ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h2>Mes parties</h2><div class="scroll"><table><tr><th>Code</th><th>M\xE9tiers</th><th>\xC9l\xE8ves</th><th>Avancement</th><th>Derni\xE8re activit\xE9</th><th></th></tr>
+      ${list.length ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h2>Mes parties</h2><div class="scroll gltable"><table><tr><th>Code</th><th>M\xE9tiers</th><th>\xC9l\xE8ves</th><th>Avancement</th><th>Derni\xE8re activit\xE9</th><th></th></tr>
         ${list.map((x) => `<tr><td><b style="font-size:20px;letter-spacing:2px">${esc(x.code)}</b>${x.label ? '<br><span class="small">' + esc(x.label) + "</span>" : ""}</td><td class="small">${x.packs.map((k) => {
         var _a;
         return esc(((_a = PACKS[k]) == null ? void 0 : _a.court) || k);
@@ -16135,7 +16146,14 @@ const NET = (() => {
           <td class="small">${x.phase === "end" ? "Termin\xE9e" : x.phase === "lobby" ? "Pas commenc\xE9e" : x.phase === "brief" ? "Briefing" : "Semaine " + Math.min(x.week, x.weeks) + "/" + x.weeks}${x.paused ? " \xB7 \u23F8 en pause" : ""}</td>
           <td class="small mut">${x.saved ? new Date(x.saved).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "\u2013"}</td>
           <td class="row" style="flex-wrap:nowrap"><button data-open="${esc(x.code)}">${x.phase === "end" ? "Voir" : "Reprendre"}</button><button class="ghost" data-dl="${esc(x.code)}" title="Sauvegarder dans un fichier">\u{1F4BE}</button><button class="ghost" data-del="${esc(x.code)}">Supprimer</button></td></tr>`).join("")}</table></div>
-        <p class="tiny mut">Les parties sont enregistr\xE9es dans ce navigateur, sur ce PC. Une seule partie tourne \xE0 la fois : les \xE9l\xE8ves des autres parties se reconnecteront quand tu la reprendras.</p></div>` : ""}
+        <div class="glcards">${list.map((x) => `<div class="glcard"><div><b style="font-size:20px;letter-spacing:2px">${esc(x.code)}</b>${x.label ? ' \xB7 <span class="small">' + esc(x.label) + "</span>" : ""}</div>
+          <div class="small">${x.packs.map((k) => {
+        var _a;
+        return esc(((_a = PACKS[k]) == null ? void 0 : _a.court) || k);
+      }).join(", ")} \xB7 ${Object.keys(x.firms).length} \xE9l\xE8ve(s) \xB7 ${x.phase === "end" ? "Termin\xE9e" : x.phase === "lobby" ? "Pas commenc\xE9e" : x.phase === "brief" ? "Briefing" : "Semaine " + Math.min(x.week, x.weeks) + "/" + x.weeks}${x.paused ? " \xB7 \u23F8 en pause" : ""}</div>
+          <div class="tiny mut">${x.saved ? "Enregistr\xE9e le " + new Date(x.saved).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : ""}</div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><button data-open="${esc(x.code)}">${x.phase === "end" ? "Voir" : "Reprendre"}</button><button class="ghost" data-dl="${esc(x.code)}">\u{1F4BE} Sauvegarder</button><button class="ghost" data-del="${esc(x.code)}">Supprimer</button></div></div>`).join("")}</div>
+        <p class="tiny mut">Les parties sont enregistr\xE9es dans ce navigateur, sur ce PC. Une seule partie tourne \xE0 la fois : les \xE9l\xE8ves des autres parties se reconnecteront quand tu la reprendras.</p></div>` : `<div class="card" style="margin-bottom:16px"><h2>Mes parties</h2><p class="small">Aucune partie enregistr\xE9e <b>sur cet appareil</b>. Les parties restent dans le navigateur qui les a cr\xE9\xE9es : une partie cr\xE9\xE9e sur ton PC n'appara\xEEt pas sur ton t\xE9l\xE9phone. Pour la retrouver ici, clique sur \u{1F4BE} \xE0 c\xF4t\xE9 de la partie sur le PC, puis importe le fichier plus bas (\xAB Reprendre une partie sauvegard\xE9e \xBB).</p></div>`}
       ${saved ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3>Partie en cours : ${esc(saved.code)}</h3><p class="small">${Object.keys(saved.firms).length} entreprises \xB7 semaine ${Math.min(saved.week, saved.weeks)}/${saved.weeks} \xB7 ${saved.phase === "end" ? "termin\xE9e" : "en cours"}</p><div class="row"><button id="resume">Reprendre cette partie</button><button class="ghost" id="drop">Supprimer</button></div></div>` : ""}
       <div class="card"><h2>Nouvelle partie</h2><form class="form" id="nf" style="max-width:640px">
         <label>Nom de la partie (facultatif)<input id="nlab" maxlength="40" placeholder="Ex. : 1re MCVA, groupe B"></label>

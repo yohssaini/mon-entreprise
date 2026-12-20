@@ -523,7 +523,7 @@ const Student = {
   },
   seuilsCard() {
     const me = this.me, V = this.seuilsVrais(), M = this.mesSeuils(), chk = this.seuilsChk;
-    const inp = (k, f) => `<input type="number" inputmode="numeric" min="0" step="1" data-seuil="${k}.${f}" value="${M[k] && M[k][f] != null ? M[k][f] : ''}" style="width:70px">`;
+    const inp = (k, f) => `<input type="number" inputmode="numeric" min="0" step="1" data-seuil="${k}.${f}" value="${M[k] && M[k][f] != null ? M[k][f] : ''}" style="width:54px;padding:6px 4px">`;
     const good = (k, f) => M[k] && M[k][f] != null && Math.abs(M[k][f] - V[k][f]) <= 1;
     let fb = '';
     if (chk && me.aide >= 1) { let ok = 0, tot = 0; for (const p of this.pack().prestations) for (const f of ['min', 'al', 'max']) { tot++; if (good(p.k, f)) ok++; } fb = `<p class="small ${ok === tot ? 'pos' : 'neg'}">${ok}/${tot} seuils justes.${me.aide >= 2 && ok < tot ? ' Les cases fausses sont en rouge.' : ''}</p>`; }
@@ -531,7 +531,7 @@ const Student = {
     return `<div class="card" style="margin-bottom:14px"><h3>Seuils de stock</h3>
       <p class="small">Données : le fournisseur livre <b>1 semaine</b> après la commande. Tu veux garder un stock de sécurité d'<b>une demi-semaine</b> de consommation. Tu commandes <b>chaque semaine</b>.</p>
       <p class="small mut">Stock minimum = stock de sécurité · Stock d'alerte = stock minimum + consommation pendant le délai de livraison · Stock maximum = stock d'alerte + consommation d'une semaine.</p>
-      <div class="scroll"><table><tr><th>Kit</th><th class="n">Consommation habituelle / sem.</th><th class="n">Stock minimum</th><th class="n">Stock d'alerte</th><th class="n">Stock maximum</th></tr>
+      <div class="scroll"><table><tr><th>Kit</th><th class="n">Conso. /sem.</th><th class="n">Min.</th><th class="n">Alerte</th><th class="n">Max.</th></tr>
       ${this.pack().prestations.map(p => `<tr><td>${esc(p.nom)}</td><td class="n">${V[p.k].C}</td>${['min', 'al', 'max'].map(f => `<td class="n" ${bad(p.k, f) ? 'style="background:#fde2e2"' : ''}>${inp(p.k, f)}</td>`).join('')}</tr>`).join('')}</table></div>
       <button class="ghost" id="seuchk" style="margin-top:8px">${me.aide >= 1 ? 'Enregistrer et vérifier' : 'Enregistrer mes seuils'}</button>${fb}
       <p class="tiny mut">Tes seuils servent à afficher l'état de chaque stock ci-dessous. Des seuils faux donnent de mauvais signaux.</p></div>`;
@@ -681,12 +681,16 @@ const Prof = {
     const list = Object.values(G).sort((a, b) => (b.saved || 0) - (a.saved || 0));
     const saved = null;
     ROOT.innerHTML = `<div class="prof"><div class="head"><h1>Espace enseignant</h1><span class="sp"></span><a href="#" class="small">← Accueil élève</a></div>
-      ${list.length ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h2>Mes parties</h2><div class="scroll"><table><tr><th>Code</th><th>Métiers</th><th>Élèves</th><th>Avancement</th><th>Dernière activité</th><th></th></tr>
+      ${list.length ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h2>Mes parties</h2><div class="scroll gltable"><table><tr><th>Code</th><th>Métiers</th><th>Élèves</th><th>Avancement</th><th>Dernière activité</th><th></th></tr>
         ${list.map(x => `<tr><td><b style="font-size:20px;letter-spacing:2px">${esc(x.code)}</b>${x.label ? '<br><span class="small">' + esc(x.label) + '</span>' : ''}</td><td class="small">${x.packs.map(k => esc(PACKS[k]?.court || k)).join(', ')}</td><td class="n">${Object.keys(x.firms).length}</td>
           <td class="small">${x.phase === 'end' ? 'Terminée' : x.phase === 'lobby' ? 'Pas commencée' : x.phase === 'brief' ? 'Briefing' : 'Semaine ' + Math.min(x.week, x.weeks) + '/' + x.weeks}${x.paused ? ' · ⏸ en pause' : ''}</td>
           <td class="small mut">${x.saved ? new Date(x.saved).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td>
           <td class="row" style="flex-wrap:nowrap"><button data-open="${esc(x.code)}">${x.phase === 'end' ? 'Voir' : 'Reprendre'}</button><button class="ghost" data-dl="${esc(x.code)}" title="Sauvegarder dans un fichier">💾</button><button class="ghost" data-del="${esc(x.code)}">Supprimer</button></td></tr>`).join('')}</table></div>
-        <p class="tiny mut">Les parties sont enregistrées dans ce navigateur, sur ce PC. Une seule partie tourne à la fois : les élèves des autres parties se reconnecteront quand tu la reprendras.</p></div>` : ''}
+        <div class="glcards">${list.map(x => `<div class="glcard"><div><b style="font-size:20px;letter-spacing:2px">${esc(x.code)}</b>${x.label ? ' · <span class="small">' + esc(x.label) + '</span>' : ''}</div>
+          <div class="small">${x.packs.map(k => esc(PACKS[k]?.court || k)).join(', ')} · ${Object.keys(x.firms).length} élève(s) · ${x.phase === 'end' ? 'Terminée' : x.phase === 'lobby' ? 'Pas commencée' : x.phase === 'brief' ? 'Briefing' : 'Semaine ' + Math.min(x.week, x.weeks) + '/' + x.weeks}${x.paused ? ' · ⏸ en pause' : ''}</div>
+          <div class="tiny mut">${x.saved ? 'Enregistrée le ' + new Date(x.saved).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''}</div>
+          <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><button data-open="${esc(x.code)}">${x.phase === 'end' ? 'Voir' : 'Reprendre'}</button><button class="ghost" data-dl="${esc(x.code)}">💾 Sauvegarder</button><button class="ghost" data-del="${esc(x.code)}">Supprimer</button></div></div>`).join('')}</div>
+        <p class="tiny mut">Les parties sont enregistrées dans ce navigateur, sur ce PC. Une seule partie tourne à la fois : les élèves des autres parties se reconnecteront quand tu la reprendras.</p></div>` : `<div class="card" style="margin-bottom:16px"><h2>Mes parties</h2><p class="small">Aucune partie enregistrée <b>sur cet appareil</b>. Les parties restent dans le navigateur qui les a créées : une partie créée sur ton PC n'apparaît pas sur ton téléphone. Pour la retrouver ici, clique sur 💾 à côté de la partie sur le PC, puis importe le fichier plus bas (« Reprendre une partie sauvegardée »).</p></div>`}
       ${saved ? `<div class="card" style="margin-bottom:16px;border:2px solid var(--pri)"><h3>Partie en cours : ${esc(saved.code)}</h3><p class="small">${Object.keys(saved.firms).length} entreprises · semaine ${Math.min(saved.week, saved.weeks)}/${saved.weeks} · ${saved.phase === 'end' ? 'terminée' : 'en cours'}</p><div class="row"><button id="resume">Reprendre cette partie</button><button class="ghost" id="drop">Supprimer</button></div></div>` : ''}
       <div class="card"><h2>Nouvelle partie</h2><form class="form" id="nf" style="max-width:640px">
         <label>Nom de la partie (facultatif)<input id="nlab" maxlength="40" placeholder="Ex. : 1re MCVA, groupe B"></label>
