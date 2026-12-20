@@ -207,7 +207,7 @@ const Student = {
     const me = this.me;
     return { prices: { ...me.prices }, raises: {}, primes: {}, fire: [], hire: null, annonce: false, ot: me.ot || 0, training: null, pub: 0, gamme: me.gamme, horaires: me.horaires, survey: false, interviews: false, study: false, segstudy: false, psy: false, order: {}, contest: false, loan: 0, diag: '' };
   },
-  pack() { const b = PACKS[this.me.pack], k = this.me.pk; if (!k) return b; return { ...b, salaire: k.salaire, tresor: k.tresor, prestations: b.prestations.map(p => ({ ...p, ref: k.refs[p.k] ?? p.ref })) }; },
+  pack() { const b = PACKS[this.me.pack], k = this.me.pk; if (!k) return b; return { ...b, salaire: k.salaire, tresor: k.tresor, fixes: k.fixes ?? b.fixes, prestations: b.prestations.map(p => ({ ...p, ref: k.refs[p.k] ?? p.ref, mat: (k.mats && k.mats[p.k]) ?? p.mat })) }; },
   renderShell() {
     ROOT.innerHTML = `<div class="app">
       <div class="top"><div id="tav" class="tav"></div><div><div class="name" id="tname"></div><div class="tiny" id="tsub" style="opacity:.75"></div></div>
@@ -325,6 +325,11 @@ const Student = {
   push(validate) { clearTimeout(this.sendT); const send = () => this.net.send({ t: 'dec', dec: this.dec, validate: !!validate }); if (validate) send(); else this.sendT = setTimeout(send, 400); if (!validate) { const c = $('.bar .cost'); if (c) c.textContent = eur(this.estCost()); } },
   bind() {
     const d = this.dec, main = $('#main');
+    main.querySelectorAll('[data-seuil]').forEach(el => el.addEventListener('input', () => {
+      const [k, f] = el.dataset.seuil.split('.'); const S = this.seuilsDraft = JSON.parse(JSON.stringify(this.mesSeuils()));
+      S[k] = S[k] || {}; const v = Math.floor(+el.value); S[k][f] = el.value === '' || !(v >= 0) ? null : v;
+    }));
+    const sb = $('#seuchk'); if (sb) sb.onclick = () => { d.seuils = this.mesSeuils(); this.seuilsChk = true; this.push(); this.render(); };
     main.querySelectorAll('[data-k]').forEach(el => {
       const ev = el.type === 'radio' || el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
       el.addEventListener(ev, () => {
@@ -401,7 +406,7 @@ const Student = {
       <div class="row tiny"><span><b style="color:#0d7680">■</b> Chiffre d'affaires</span><span><b style="color:#2b8a3e">■</b> Résultat</span><span><b style="color:#990f3d">●</b> Trésorerie</span></div>`;
   },
   tab_dossier() {
-    const me = this.me, pack = this.pack(), D = DOSSIER[me.pack];
+    const me = this.me, pack = this.pack(), D = me.dossier || DOSSIER[me.pack];
     const sal = Math.round(pack.salaire * (me.mods?.smic || 1) * 100) / 100, ch = Math.round(sal * 1.3 * 100) / 100;
     const fixTot = D.fixes.reduce((a, x) => a + x[1], 0);
     const F = this.fiche = this.fiche || {};
@@ -430,7 +435,7 @@ const Student = {
       <button id="paiego" style="margin-top:8px">Valider ma réponse</button></div>`;
   },
   checkFiche() {
-    const me = this.me, pack = this.pack(), D = DOSSIER[me.pack], F = this.fiche;
+    const me = this.me, pack = this.pack(), D = me.dossier || DOSSIER[me.pack], F = this.fiche;
     const sal = pack.salaire * (me.mods?.smic || 1), cm = sal * 1.3 / 60, fx = D.fixes.reduce((a, x) => a + x[1], 0) / D.clientsSem;
     const num = v => parseFloat(String(v ?? '').replace(',', '.').replace('€', ''));
     const near = (v, t) => isFinite(v) && Math.abs(v - t) <= Math.max(0.06, Math.abs(t) * 0.03);
@@ -500,10 +505,36 @@ const Student = {
       <div class="doc"><h4>Facture fournisseur n° ${esc(D.num)}</h4><table><tr><th>Article</th><th class="n">Qté</th><th class="n">P.U. HT</th><th class="n">Total HT</th></tr>${D.fact.map(l => `<tr><td>Kits ${esc(l.nom.toLowerCase())}</td><td class="n">${l.q}</td><td class="n">${eur(l.pu, 2)}</td><td class="n">${eur(l.q * l.pu, 2)}</td></tr>`).join('')}<tr><td>Frais de port</td><td></td><td></td><td class="n">${eur(me.port, 2)}</td></tr><tr><td><b>Total HT payé</b></td><td></td><td></td><td class="n"><b>${eur(D.totalFact, 2)}</b></td></tr></table></div></div>
       ${D.closed ? '' : `<label class="row" style="margin-top:12px"><input type="checkbox" data-k="contest" ${d.contest ? 'checked' : ''} style="min-height:auto;width:20px;height:20px"> <b>Contester cette facture</b> (si elle ne correspond pas à ce qui a été livré ou commandé). Une contestation injustifiée coûte 30 €. Sans contestation cette semaine, la facture est définitivement acceptée.</label>`}</div>` : '';
     return `<h2>Achats et stocks</h2>${me.guide ? '<div class="tip">💡 Conseil : commande à peu près ce que tu as consommé la semaine dernière. Compare toujours la facture au bon de livraison.</div>' : ''}<p class="mut">Chaque prestation consomme un kit de produits. Une commande passée cette semaine est livrée au début de la semaine suivante. Sans stock, pas de prestation ; trop de stock, des produits se perdent et ta trésorerie est bloquée.</p>
-      <div class="card"><div class="scroll"><table><tr><th>Kit de produits</th><th class="n">Stock</th><th class="n">À commander</th><th class="n">Conso. sem. passée</th><th class="n">Prix kit HT</th></tr>
-      ${pack.prestations.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td class="n ${me.guide && me.stock[p.k] < (L ? L.served[p.k] : p.base) ? 'neg' : ''}">${me.stock[p.k]}</td><td class="n"><input type="number" inputmode="numeric" min="0" step="1" data-k="order.${p.k}" value="${d.order?.[p.k] || ''}" style="width:80px" placeholder="0"></td><td class="n">${L ? L.stock?.[p.k]?.conso ?? L.served[p.k] : '–'}</td><td class="n">${eur(me.kit[p.k], 2)}</td></tr>`).join('')}</table></div>
+      ${me.seuilsOn ? this.seuilsCard() : ''}
+      <div class="card"><div class="scroll"><table><tr><th>Kit de produits</th><th class="n">Stock</th>${me.seuilsOn ? '<th>État</th>' : ''}<th class="n">À commander</th><th class="n">Conso. sem. passée</th><th class="n">Prix kit HT</th></tr>
+      ${pack.prestations.map(p => `<tr><td><b>${esc(p.nom)}</b></td><td class="n ${me.guide && me.stock[p.k] < (L ? L.served[p.k] : p.base) ? 'neg' : ''}">${me.stock[p.k]}</td>${me.seuilsOn ? `<td class="small">${this.etatStock(p.k)}</td>` : ''}<td class="n"><input type="number" inputmode="numeric" min="0" step="1" data-k="order.${p.k}" value="${d.order?.[p.k] || ''}" style="width:80px" placeholder="0"></td><td class="n">${L ? L.stock?.[p.k]?.conso ?? L.served[p.k] : '–'}</td><td class="n">${eur(me.kit[p.k], 2)}</td></tr>`).join('')}</table></div>
       <p class="small" id="ordtot">${this.orderTotal()}</p><p class="tiny mut">Remise de 5 % sur une ligne de 50 kits ou plus. Frais de port : ${eur(me.port)} par commande. Attention : le stock actuel doit couvrir cette semaine, ta commande n'arrivera que la semaine prochaine.</p></div>
       ${docs}<h3 style="margin-top:18px">Facture client</h3>${facture}`;
+  },
+  seuilsVrais() { const pk = this.me.pk || {}, out = {}; for (const p of this.pack().prestations) { const C = (pk.bases && pk.bases[p.k]) || Math.round(p.base); out[p.k] = { C, min: Math.round(C * 0.5), al: Math.round(C * 1.5), max: Math.round(C * 2.5) }; } return out; },
+  mesSeuils() { return this.seuilsDraft || this.me.seuils || {}; },
+  etatStock(k) {
+    const S = this.mesSeuils()[k], st = this.me.stock[k];
+    if (!S || S.al == null || S.min == null || S.max == null) return '<span class="mut">calcule tes seuils</span>';
+    if (st <= S.min) return '🔴 <b>Sous le minimum</b>';
+    if (st <= S.al) return '🟠 <b>Seuil d\'alerte : commande</b>';
+    if (st > S.max) return '🔵 <b>Surstock</b>';
+    return '🟢 OK';
+  },
+  seuilsCard() {
+    const me = this.me, V = this.seuilsVrais(), M = this.mesSeuils(), chk = this.seuilsChk;
+    const inp = (k, f) => `<input type="number" inputmode="numeric" min="0" step="1" data-seuil="${k}.${f}" value="${M[k] && M[k][f] != null ? M[k][f] : ''}" style="width:70px">`;
+    const good = (k, f) => M[k] && M[k][f] != null && Math.abs(M[k][f] - V[k][f]) <= 1;
+    let fb = '';
+    if (chk && me.aide >= 1) { let ok = 0, tot = 0; for (const p of this.pack().prestations) for (const f of ['min', 'al', 'max']) { tot++; if (good(p.k, f)) ok++; } fb = `<p class="small ${ok === tot ? 'pos' : 'neg'}">${ok}/${tot} seuils justes.${me.aide >= 2 && ok < tot ? ' Les cases fausses sont en rouge.' : ''}</p>`; }
+    const bad = (k, f) => chk && me.aide >= 2 && !good(k, f);
+    return `<div class="card" style="margin-bottom:14px"><h3>Seuils de stock</h3>
+      <p class="small">Données : le fournisseur livre <b>1 semaine</b> après la commande. Tu veux garder un stock de sécurité d'<b>une demi-semaine</b> de consommation. Tu commandes <b>chaque semaine</b>.</p>
+      <p class="small mut">Stock minimum = stock de sécurité · Stock d'alerte = stock minimum + consommation pendant le délai de livraison · Stock maximum = stock d'alerte + consommation d'une semaine.</p>
+      <div class="scroll"><table><tr><th>Kit</th><th class="n">Consommation habituelle / sem.</th><th class="n">Stock minimum</th><th class="n">Stock d'alerte</th><th class="n">Stock maximum</th></tr>
+      ${this.pack().prestations.map(p => `<tr><td>${esc(p.nom)}</td><td class="n">${V[p.k].C}</td>${['min', 'al', 'max'].map(f => `<td class="n" ${bad(p.k, f) ? 'style="background:#fde2e2"' : ''}>${inp(p.k, f)}</td>`).join('')}</tr>`).join('')}</table></div>
+      <button class="ghost" id="seuchk" style="margin-top:8px">${me.aide >= 1 ? 'Enregistrer et vérifier' : 'Enregistrer mes seuils'}</button>${fb}
+      <p class="tiny mut">Tes seuils servent à afficher l'état de chaque stock ci-dessous. Des seuils faux donnent de mauvais signaux.</p></div>`;
   },
   factureClient() {
     const me = this.me, pack = this.pack(), L = this.last();
@@ -666,7 +697,9 @@ const Prof = {
         <label>Briefing de départ (lecture du dossier)<select id="nb"><option value="0">Pas de briefing</option><option value="180">3 min</option><option value="300" selected>5 min</option><option value="420">7 min</option><option value="600">10 min</option></select></label>
         <div class="msg news" id="nwcalc" style="margin:0"></div>
         <label class="row" style="font-weight:500"><input type="checkbox" id="ns" checked style="min-height:auto;width:20px;height:20px"> Stocks, bons de commande, de livraison et factures</label>
+        <label class="row" style="font-weight:500;margin-left:28px"><input type="checkbox" id="nseu" checked style="min-height:auto;width:20px;height:20px"> Seuils de stock à calculer (minimum, alerte, maximum)</label>
         <label class="row" style="font-weight:500"><input type="checkbox" id="nq" checked style="min-height:auto;width:20px;height:20px"> QCM à indices (1 ou 2 fois selon la durée, +2 min ces semaines-là)</label>
+        <label>Version du sujet (chiffres du dossier)<select id="nvar"><option value="rnd" selected>Au hasard (A à E)</option><option value="A">Version A</option><option value="B">Version B</option><option value="C">Version C</option><option value="D">Version D</option><option value="E">Version E</option></select></label>
         <label>Niveau de difficulté<select id="ndf"><option value="1">1 · Découverte : une gestion correcte suffit pour gagner de l'argent</option><option value="2" selected>2 · Facile : une gestion correcte reste rentable</option><option value="3">3 · Normal : il faut bien gérer pour être rentable</option><option value="4">4 · Difficile : clients exigeants, peu de marge d'erreur</option><option value="5">5 · Expert : seule une très bonne gestion est rentable</option></select></label>
         <div class="row"><label>Niveau d'aide aux élèves<select id="na"><option value="0">Aucune aide (élèves autonomes)</option><option value="1" selected>Aide légère (conseils, vérification sans correction)</option><option value="2">Aide complète (coût de revient détaillé, correction de la fiche)</option></select></label>
           <label>Taux du prêt bancaire<select id="nr"><option value="0.01">1 % par semaine</option><option value="0.02" selected>2 % par semaine</option><option value="0.03">3 % par semaine</option><option value="0.05">5 % par semaine</option></select></label>
@@ -704,7 +737,7 @@ const Prof = {
       const packs = [...document.querySelectorAll('input[name=pk]:checked')].map(x => x.value);
       if (!packs.length) return;
       const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; let code = ''; const used = this.games(); do { code = ''; for (let i = 0; i < 4; i++) code += L[Math.floor(Math.random() * L.length)]; } while (used[code]);
-      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, aide: +$('#na').value, diff: +$('#ndf').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
+      this.g = ENG.newGame({ code, packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: +$('#nb').value, stock: $('#ns').checked, seuils: $('#nseu').checked, aide: +$('#na').value, diff: +$('#ndf').value, variant: $('#nvar').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, session: this.totalMin(), paie: $('#np').checked, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null, qcm: $('#nq').checked });
       this.g.label = $('#nlab').value.trim().slice(0, 40);
       this.save(); this.open();
     });
@@ -712,7 +745,7 @@ const Prof = {
       const plan = [...document.querySelectorAll('[data-sb]')].map(el => { const [pack, prof] = el.dataset.sb.split('|'); return { pack, prof, n: Math.max(0, Math.min(8, Math.floor(+el.value || 0))) }; }).filter(x => x.n > 0);
       const packs = [...new Set(plan.map(x => x.pack))];
       if (!plan.length) { $('#simout').innerHTML = '<p class="neg small">Mets au moins une entreprise dans le tableau.</p>'; return null; }
-      return { packs, plan, opts: { packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: 0, stock: $('#ns').checked, aide: +$('#na').value, diff: +$('#ndf').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, paie: false, qcm: false, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null } };
+      return { packs, plan, opts: { packs, weeks: this.calcWeeks(), duree: +$('#nd').value, brief: 0, stock: $('#ns').checked, seuils: $('#nseu').checked, aide: +$('#na').value, diff: +$('#ndf').value, variant: $('#nvar').value, indiceMax: +$('#ni').value, taux: +$('#nr').value, paie: false, qcm: false, custom: $('#cust').open ? Object.fromEntries(packs.map(id => [id, { tresor: +$('#c-' + id + '-tresor').value, tva: +$('#c-' + id + '-tva').value, mensuel: +$('#c-' + id + '-mensuel').value, refs: Object.fromEntries(PACKS[id].prestations.map(x => [x.k, +$('#c-' + id + '-ref-' + x.k).value])) }])) : null } };
     };
     const mkSim = (c, extra) => {
       const used = this.games(); let code; do { code = 'S' + Math.random().toString(36).slice(2, 5).toUpperCase(); } while (used[code]);
@@ -927,7 +960,7 @@ const Prof = {
     const sf = this.sel && g.firms[this.sel];
     ROOT.innerHTML = `<div class="prof">
       <div class="head"><div><div class="tiny mut">Code de la partie${g.label ? ' · ' + esc(g.label) : ''}</div><div class="bigcode">${esc(g.code)}</div></div>
-        <div>${g.sim ? '<div class="tiny mut">Simulation sans élèves</div><b class="small">Les entreprises sont jouées par l\'ordinateur. Clique sur « Lancer la semaine » pour avancer.</b>' : `<div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b>`}<div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5</div></div>
+        <div>${g.sim ? '<div class="tiny mut">Simulation sans élèves</div><b class="small">Les entreprises sont jouées par l\'ordinateur. Clique sur « Lancer la semaine » pour avancer.</b>' : `<div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b>`}<div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5 · sujet version ${g.variant || 'A'}</div></div>
         <span style="flex:1"></span><button class="sec" id="lbshow">Classement animé</button><button class="sec" id="scr">Ouvrir l'écran de projection</button></div>
       <div class="card row" style="margin-bottom:16px">
         ${g.phase === 'lobby' ? `<b>${firms.length} entreprise(s) connectée(s)</b><button id="go">Démarrer la partie</button>` : ''}

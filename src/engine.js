@@ -14,8 +14,48 @@ const ENG = (() => {
   const GAMME = { eco: { cout: 0.7, q: 0.88, attr: 0.98, t: 0.8, nom: 'Économique' }, std: { cout: 1, q: 1, attr: 1, t: 1, nom: 'Standard' }, prem: { cout: 1.45, q: 1.12, attr: 1.04, t: 1.1, nom: 'Premium' } };
   const STOCKP = ['coiffure', 'esthetique', 'prothese'], PORT = 25;
   // paramètres du métier, avec les réglages éventuels de l'enseignant
+  // versions du sujet : mêmes métiers, chiffres différents (produits, charges fixes, salaire, fréquentation)
+  const VARIANTS = {
+    A: { prod: 1, fix: 1, sal: 0, cli: 1 },
+    B: { prod: 1.15, fix: 0.9, sal: 0.3, cli: 0.92 },
+    C: { prod: 0.88, fix: 1.12, sal: -0.2, cli: 1.08 },
+    D: { prod: 1.25, fix: 1.05, sal: 0.5, cli: 0.95 },
+    E: { prod: 0.95, fix: 1.2, sal: 0.2, cli: 1.12 }
+  };
+  const DOSC = new WeakMap(), PKC = new WeakMap();
+  const cacheOf = (W, g) => { let m = W.get(g); if (!m) { m = {}; W.set(g, m); } return m; };
+  function dossierOf(g, id) {
+    const D = typeof DOSSIER !== 'undefined' && DOSSIER[id]; if (!D) return null;
+    const L = g.variant || 'A'; if (L === 'A') return D;
+    const cache = cacheOf(DOSC, g); if (cache[id]) return cache[id];
+    const V = VARIANTS[L], jit = key => 0.95 + (hash(L + id + key) % 1000) / 10000;
+    const fmt = x => (Math.round(x * 100) / 100).toString().replace('.', ',');
+    const produits = {};
+    for (const [k, lines] of Object.entries(D.produits)) produits[k] = lines.map((ln, i) => {
+      const f = V.prod * jit(k + i); const m = /(\d+(?:,\d+)?) €/.exec(ln[1]);
+      if (m) { const old = parseFloat(m[1].replace(',', '.')); const neu = old >= 5 ? Math.max(1, Math.round(old * f)) : Math.round(old * f * 100) / 100; return [ln[0], ln[1].replace(m[0], fmt(neu) + ' €'), ln[2], r2(ln[3] * neu / old)]; }
+      return [ln[0], ln[1], ln[2], r2(ln[3] * f)];
+    });
+    return cache[id] = { ...D, fixes: D.fixes.map((x, i) => [x[0], Math.round(x[1] * V.fix * jit('f' + i))]), produits, clientsSem: Math.round(D.clientsSem * V.cli) };
+  }
   function PK(g, id) {
-    const b = PACKS[id], c = g.custom && g.custom[id]; if (!c) return b;
+    const cache = cacheOf(PKC, g); if (cache[id]) return cache[id];
+    return cache[id] = PK0(g, id);
+  }
+  function PK0(g, id) {
+    let b = PACKS[id];
+    const L = g.variant || 'A';
+    if (L !== 'A' && VARIANTS[L]) {
+      const V = VARIANTS[L], D0 = DOSSIER[id], D = dossierOf(g, id);
+      const fixes = D.fixes.reduce((a, x) => a + x[1], 0), sal = r2(b.salaire + V.sal);
+      const cr = (mat, salH, fx, cli, p) => mat + salH * 1.3 / 60 * p.min + fx / cli;
+      b = { ...b, fixes, salaire: sal, prestations: b.prestations.map(p => {
+        const mat = D.produits[p.k] ? r2(D.produits[p.k].reduce((a, x) => a + x[3], 0)) : r2(p.mat * V.prod);
+        const old = cr(p.mat, PACKS[id].salaire, PACKS[id].fixes, D0.clientsSem, p), neu = cr(mat, sal, fixes, D.clientsSem, p);
+        return { ...p, mat, base: Math.round(p.base * V.cli * 10) / 10, ref: Math.round(p.ref * neu / old * 2) / 2 };
+      }) };
+    }
+    const c = g.custom && g.custom[id]; if (!c) return b;
     return { ...b, tresor: c.tresor > 0 ? +c.tresor : b.tresor, tva: c.tva >= 0 && c.tva !== '' && c.tva !== null ? +c.tva : b.tva, salaire: c.mensuel > 0 ? Math.round(c.mensuel / 151.67 * 100) / 100 : b.salaire,
       prestations: b.prestations.map(p => ({ ...p, ref: c.refs && c.refs[p.k] > 0 ? +c.refs[p.k] : p.ref })) };
   }
@@ -77,7 +117,7 @@ const ENG = (() => {
     for (const w of wk) { let e; do { e = pick(r, pool); } while (auto.some(a => a.id === e)); if (w <= weeks) auto.push({ week: w, id: e }); }
     return {
       v: 1, code: opts.code, seed, packs: opts.packs, weeks, week: 1, phase: 'lobby',
-      custom: opts.custom || null, options: { stock: opts.stock !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, diff: opts.diff || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: opts.brief ?? 300 },
+      variant: VARIANTS[opts.variant] ? opts.variant : pick(r, Object.keys(VARIANTS)), custom: opts.custom || null, options: { stock: opts.stock !== false, seuils: opts.seuils !== false, aide: opts.aide ?? (opts.guide === false ? 0 : 2), guide: (opts.aide ?? (opts.guide === false ? 0 : 2)) > 0, paie: opts.paie !== false, auto: true, aideCout: (opts.aide ?? 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, diff: opts.diff || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: opts.brief ?? 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       segOpen: { one: 0.5, two: 0.3, all: 0.2 },
       segs: (() => { const e = r2(0.22 + r() * 0.18), pm = r2(0.14 + r() * 0.16); return { eco: e, prem: pm, std: r2(1 - e - pm) }; })(),
@@ -172,6 +212,10 @@ const ENG = (() => {
     out.interviews = !!d.interviews; out.psy = !!d.psy; out.contest = !!d.contest;
     if (!f.loan && [1000, 2000, 3000].includes(+d.loan) && g.week < g.weeks) out.loan = +d.loan;
     if (stockOn(g, f)) for (const p of pack.prestations) { const q = Math.floor(Number(d.order?.[p.k])); if (q > 0) out.order[p.k] = Math.min(q, 999); }
+    if (stockOn(g, f) && d.seuils && typeof d.seuils === 'object') {
+      const sv = {}; for (const p of pack.prestations) { const x = d.seuils[p.k] || {}; const n = v => { const q = Math.floor(Number(v)); return q >= 0 && q < 10000 ? q : null; }; sv[p.k] = { min: n(x.min), al: n(x.al), max: n(x.max) }; }
+      f.seuils = sv;
+    }
     if (!pack.simple) {
       out.ot = [0, 4, 8].includes(+d.ot) ? +d.ot : 0;
       if (d.training && ids.has(d.training)) out.training = d.training;
@@ -793,7 +837,7 @@ const ENG = (() => {
       staff: f.staff.map(s => ({ id: s.id, nom: s.nom, wage: s.wage, wsr: s.wsr, since: s.since, newbie: s.newbie > 0 })),
       candidates: f.candidates.map(c => ({ id: c.id, nom: c.nom, exp: c.exp, diplome: c.diplome, wage: c.wage, comment: c.comment })),
       results: f.results.map(strip), cum: f.cum, rank: f.rank, prevRank: f.prevRank, n: g.order.length, validated: f.validated,
-      loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, aide: g.options.aide ?? (g.options.guide ? 2 : 0), cr: { coutMin: coutRevient(g, f).coutMin }, recos: g.phase === 'end' ? recos(g, f) : null, analyse: g.phase === 'end' ? analyse(g, f) : null, avatar: f.avatar, mood: mood(f), stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])) }, mods: { cout: g.mods.cout, smic: g.mods.smic },
+      loan: f.loan, paie: g.options.paie && g.phase === 'brief' ? { nom: f.paie.nom, lines: f.paie.lines } : null, paieRes: f.paieRes, paieErr: f.paieRes ? f.paie.err : null, tva: pack.tva ?? 20, guide: g.options.guide, aide: g.options.aide ?? (g.options.guide ? 2 : 0), cr: { coutMin: coutRevient(g, f).coutMin }, recos: g.phase === 'end' ? recos(g, f) : null, analyse: g.phase === 'end' ? analyse(g, f) : null, avatar: f.avatar, mood: mood(f), seuilsOn: stockOn(g, f) && g.options.seuils !== false, seuils: f.seuils || null, stockOn: stockOn(g, f), stock: f.stock, order: f.order, docs: f.docs ? { ...f.docs, err: undefined, totalJuste: undefined } : null, port: PORT, kit: Object.fromEntries(pack.prestations.map(p => [p.k, kitPrice(g, f, p)])), pk: { salaire: pack.salaire, tresor: pack.tresor, fixes: pack.fixes, refs: Object.fromEntries(pack.prestations.map(p => [p.k, p.ref])), bases: Object.fromEntries(pack.prestations.map(p => [p.k, Math.round(p.base)])), mats: Object.fromEntries(pack.prestations.map(p => [p.k, p.mat])) }, dossier: dossierOf(g, f.pack), mods: { cout: g.mods.cout, smic: g.mods.smic },
       hints: f.hints, qcmDone: f.qcm.map(q => q.week), msgs: (g.msgs || []).filter(m => m.to === 'all' || m.to === f.token).slice(-20), diag: f.diag.map(d => ({ week: d.week, text: d.text })),
       dec: f.dec
     };
@@ -822,6 +866,6 @@ const ENG = (() => {
   const qcmOnAt = (g, w) => !(g.qcmOff && g.qcmOff[w]) && ((g.qcmOn && g.qcmOn[w]) || g.qcmForce === w || (!!g.options.qcm && qcmWeeks(g).includes(w)));
   const qcmOpen = g => g.phase === 'decide' && qcmOnAt(g, g.week);
 
-  return { surcharge, BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
+  return { VARIANTS, dossierOf, surcharge, BOTS, botDecision, addBots, botsPlay, analyse, qcmOnAt, DIFF_NOMS, qcmPlanned, SEGS, SEGETUDE, recos, qcmWeeks, PK, stockOn, kitPrice, PORT, mood, PSY, newGame, addFirm, simulateWeek, diagnose, coutRevient, makeQcm, gradeQcm, hintFor, studentView, publicView, rentab, humeur, qcmOpen, activeEvents, GAMME, CHARGES, ANNONCE, FORMATION, ENQUETE, ETUDE, r2, rng, hash };
 })();
 if (typeof module !== 'undefined') module.exports = ENG;
