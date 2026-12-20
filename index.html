@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-20.8">
+<meta name="version" content="2026-12-20.9">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -13426,7 +13426,7 @@ const ENG = /* @__PURE__ */ (() => {
       phase: "lobby",
       variant: VARIANTS[opts.variant] ? opts.variant : pick(r, Object.keys(VARIANTS)),
       custom: opts.custom || null,
-      options: { stock: opts.stock !== false, seuils: opts.seuils !== false, aide: (_b = opts.aide) != null ? _b : opts.guide === false ? 0 : 2, guide: ((_c = opts.aide) != null ? _c : opts.guide === false ? 0 : 2) > 0, paie: opts.paie !== false, auto: true, aideCout: ((_d = opts.aide) != null ? _d : 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, diff: opts.diff || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: (_e = opts.brief) != null ? _e : 300 },
+      options: { net: ["auto", "peer", "relay"].includes(opts.net) ? opts.net : "auto", stock: opts.stock !== false, seuils: opts.seuils !== false, aide: (_b = opts.aide) != null ? _b : opts.guide === false ? 0 : 2, guide: ((_c = opts.aide) != null ? _c : opts.guide === false ? 0 : 2) > 0, paie: opts.paie !== false, auto: true, aideCout: ((_d = opts.aide) != null ? _d : 2) === 2, qcm: opts.qcm !== false, indiceMax: opts.indiceMax || 3, diff: opts.diff || 3, taux: opts.taux || 0.02, duree: opts.duree || 480, brief: (_e = opts.brief) != null ? _e : 300 },
       scenario: { id: sc.id, nom: sc.nom, courbe: sc.courbe, sens: sc.sens, dem },
       segOpen: { one: 0.5, two: 0.3, all: 0.2 },
       segs: (() => {
@@ -14662,7 +14662,8 @@ const NET = (() => {
   const hasMqtt = () => typeof mqtt !== "undefined" && !window.NO_MQTT;
   const hasPeer = () => typeof Peer !== "undefined" && !window.NO_PEER;
   const mq = (url) => mqtt.connect(url, { clientId: "eco" + Math.random().toString(36).slice(2, 12), reconnectPeriod: 3e3, connectTimeout: 8e3, keepalive: 30, clean: true });
-  function host(code, { onMsg, onOpen, onError }) {
+  function host(code, { onMsg, onOpen, onError, mode }) {
+    mode = mode || "auto";
     const conns = /* @__PURE__ */ new Map();
     const relay = /* @__PURE__ */ new Map();
     const clients = [];
@@ -14726,7 +14727,7 @@ const NET = (() => {
       setTimeout(() => onOpen && onOpen("local"), 0);
       return api;
     }
-    if (hasMqtt()) BROKERS.forEach((url) => {
+    if (mode !== "peer" && hasMqtt()) BROKERS.forEach((url) => {
       let c;
       try {
         c = mq(url);
@@ -14761,7 +14762,7 @@ const NET = (() => {
       });
     });
     const start = () => {
-      if (closed || !hasPeer()) return;
+      if (closed || !hasPeer() || mode === "relay") return;
       peer = new Peer(PREFIX + code.toLowerCase(), peerOpts());
       peer.on("open", () => {
         tries = 0;
@@ -14780,6 +14781,7 @@ const NET = (() => {
         });
       });
       peer.on("disconnected", () => {
+        if (closed || peer.destroyed) return;
         try {
           peer.reconnect();
         } catch (e) {
@@ -14812,99 +14814,94 @@ const NET = (() => {
     }, 15e3);
     return api;
   }
-  function join(code, { onMsg, onStatus }) {
-    let peer = null, conn = null, bc = null, closed = false, backoff = 1500;
-    let active = null;
-    let relayC = null;
-    const relayTry = [];
+  function join(code, { onMsg, onStatus, mode }) {
     const C = code.toUpperCase();
     const myId = "c" + Math.random().toString(36).slice(2, 10);
-    let lastPong = Date.now(), ready = false;
-    const becomeReady = (how) => {
-      if (closed) return;
-      if (!active) active = how;
-      if (active !== how) return;
-      lastPong = Date.now();
-      backoff = 1500;
-      onStatus("ok");
-      ready = true;
-      if (how === "relay" && peer) {
-        try {
-          peer.destroy();
-        } catch (e) {
-        }
-      }
-      api.onReady && api.onReady();
-    };
+    let closed = false, bc = null, lastPong = Date.now(), lostSince = 0, gen = 0;
+    let S = null;
+    const useMode = () => api.mode || mode || "auto";
     const api = {
+      mode: null,
+      onReady: null,
       send(msg) {
         if (LOCAL) {
           bc.postMessage({ to: "host", from: myId, data: msg });
           return;
         }
-        if (active === "peer" && conn && conn.open) {
+        if (!S) return;
+        if (S.active === "peer" && S.conn && S.conn.open) {
           try {
-            conn.send(msg);
+            S.conn.send(msg);
           } catch (e) {
           }
           return;
         }
-        if (active === "relay" && relayC && relayC.connected) {
+        if (S.active === "relay" && S.relayC && S.relayC.connected) {
           try {
-            relayC.publish(TOPIC + C + "/h", JSON.stringify({ from: myId, data: msg }));
-          } catch (e) {
-          }
-          return;
-        }
-        if (conn && conn.open) {
-          try {
-            conn.send(msg);
+            S.relayC.publish(TOPIC + C + "/h", JSON.stringify({ from: myId, data: msg }));
           } catch (e) {
           }
         }
       },
-      onReady: null,
       close() {
         closed = true;
         clearInterval(hb);
-        try {
-          peer && peer.destroy();
-        } catch (e) {
-        }
-        relayTry.forEach((c) => {
-          try {
-            c.end(true);
-          } catch (e) {
-          }
-        });
+        stop();
       },
       pong() {
         lastPong = Date.now();
       },
       reconnect() {
         if (LOCAL || closed) return;
-        lastPong = Date.now();
-        if (active === "relay" && relayC) {
-          sayHi(relayC);
-          return;
-        }
+        restart();
+      },
+      setMode(m) {
+        api.mode = m;
+        if (!LOCAL && !closed) restart();
+      },
+      how() {
+        return S && S.active;
+      }
+    };
+    const stop = () => {
+      if (!S) return;
+      S.dead = true;
+      S.timers.forEach((t) => {
+        clearTimeout(t);
+        clearInterval(t);
+      });
+      try {
+        S.conn && S.conn.close();
+      } catch (e) {
+      }
+      try {
+        S.peer && S.peer.destroy();
+      } catch (e) {
+      }
+      S.relayTry.forEach((c) => {
         try {
-          conn && conn.close();
+          c.end(true);
         } catch (e) {
         }
-        if (peer && !peer.destroyed && peer.open) connect();
-      }
+      });
+      S = null;
     };
     const hb = setInterval(() => {
       if (closed) return;
       api.send({ t: "ping" });
-      if (!LOCAL && active && Date.now() - lastPong > 12e3) {
+      if (LOCAL || !S || !S.active) return;
+      if (Date.now() - lastPong > 12e3) {
         onStatus("perdu");
-        api.reconnect();
-      }
+        if (!lostSince) lostSince = Date.now();
+        if (Date.now() - lostSince > 2e4) {
+          lostSince = 0;
+          api.mode = "auto";
+          restart();
+        }
+      } else lostSince = 0;
     }, 4e3);
     if (LOCAL) {
-      bc = new BroadcastChannel("eco-" + code.toUpperCase());
+      bc = new BroadcastChannel("eco-" + C);
       bc.onmessage = (e) => {
         const { to, data } = e.data || {};
         if (to === myId) onMsg(data);
@@ -14915,129 +14912,172 @@ const NET = (() => {
       }, 50);
       return api;
     }
-    const sayHi = (c) => {
-      try {
-        c.publish(TOPIC + C + "/h", JSON.stringify({ from: myId, data: { t: "__hi" } }));
-      } catch (e) {
-      }
-    };
-    if (hasMqtt()) BROKERS.forEach((url) => {
-      let c;
-      try {
-        c = mq(url);
-      } catch (e) {
-        return;
-      }
-      relayTry.push(c);
-      let hiT = null;
-      c.on("connect", () => {
-        c.subscribe(TOPIC + C + "/c/" + myId, () => sayHi(c));
-        clearInterval(hiT);
-        hiT = setInterval(() => {
-          if (relayC === c || closed) {
-            clearInterval(hiT);
+    function restart() {
+      stop();
+      start();
+    }
+    function start() {
+      const st = S = { peer: null, conn: null, relayTry: [], relayC: null, active: null, timers: [], dead: false };
+      gen++;
+      const m = useMode();
+      const ready = (how) => {
+        if (st.dead) return;
+        if (!st.active) st.active = how;
+        if (st.active !== how) return;
+        lastPong = Date.now();
+        onStatus("ok");
+        if (how === "relay" && st.peer) {
+          try {
+            st.peer.destroy();
+          } catch (e) {
+          }
+          st.peer = null;
+        }
+        if (how === "peer") {
+          st.relayTry.forEach((c) => {
+            try {
+              c.end(true);
+            } catch (e) {
+            }
+          });
+          st.relayTry = [];
+        }
+        api.onReady && api.onReady();
+      };
+      const sayHi = (c) => {
+        try {
+          c.publish(TOPIC + C + "/h", JSON.stringify({ from: myId, data: { t: "__hi" } }));
+        } catch (e) {
+        }
+      };
+      if (m !== "peer" && hasMqtt()) BROKERS.forEach((url) => {
+        let c;
+        try {
+          c = mq(url);
+        } catch (e) {
+          return;
+        }
+        st.relayTry.push(c);
+        c.on("connect", () => {
+          if (st.dead) return;
+          c.subscribe(TOPIC + C + "/c/" + myId, () => sayHi(c));
+          const t = setInterval(() => {
+            if (st.dead || st.relayC) {
+              clearInterval(t);
+              return;
+            }
+            sayHi(c);
+          }, 3e3);
+          st.timers.push(t);
+        });
+        c.on("message", (t, buf) => {
+          if (st.dead) return;
+          let msg;
+          try {
+            msg = JSON.parse(buf.toString());
+          } catch (e) {
             return;
           }
-          if (!relayC) sayHi(c);
-          else clearInterval(hiT);
-        }, 3e3);
-      });
-      c.on("message", (t, buf) => {
-        let m;
-        try {
-          m = JSON.parse(buf.toString());
-        } catch (e) {
-          return;
-        }
-        if (m && m.t === "__ok") {
-          if (!relayC) {
-            relayC = c;
-            relayTry.forEach((o) => {
-              if (o !== c) try {
-                o.end(true);
-              } catch (e) {
-              }
-            });
+          if (msg && msg.t === "__ok") {
+            if (!st.relayC && st.active !== "peer") {
+              st.relayC = c;
+              st.relayTry.forEach((o) => {
+                if (o !== c) try {
+                  o.end(true);
+                } catch (e) {
+                }
+              });
+              st.relayTry = [c];
+            }
+            if (st.relayC === c) ready("relay");
+            return;
           }
-          if (relayC === c && active !== "peer") becomeReady("relay");
-          return;
-        }
-        if (relayC !== c) return;
-        lastPong = Date.now();
-        if (active === "relay") onMsg(m);
+          if (st.relayC !== c || st.active !== "relay") return;
+          lastPong = Date.now();
+          onMsg(msg);
+        });
+        c.on("error", () => {
+        });
       });
-      c.on("error", () => {
-      });
-    });
-    const connect = () => {
-      if (closed || active === "relay") return;
-      if (conn) {
-        try {
-          conn.removeAllListeners();
-          conn.close();
-        } catch (e) {
-        }
-      }
-      conn = peer.connect(PREFIX + code.toLowerCase(), { reliable: true });
-      const me = conn;
-      me.on("open", () => {
-        if (active === "relay") {
+      let backoff = 1500;
+      const connect = () => {
+        if (st.dead || st.active === "relay" || !st.peer) return;
+        if (st.conn) {
           try {
-            me.close();
+            st.conn.removeAllListeners();
+            st.conn.close();
           } catch (e) {
           }
-          return;
         }
-        becomeReady("peer");
-      });
-      me.on("data", (d) => {
-        if (active !== "peer") return;
-        lastPong = Date.now();
-        onMsg(d);
-      });
-      me.on("close", () => {
-        if (conn !== me || active === "relay") return;
-        onStatus("perdu");
-        setTimeout(() => {
-          if (conn === me) connect();
-        }, backoff);
-        backoff = Math.min(1e4, backoff * 1.5);
-      });
-      me.on("error", () => {
-      });
-    };
-    const makePeer = () => {
-      if (closed || !hasPeer()) return;
-      peer = new Peer(peerOpts());
-      peer.on("open", connect);
-      peer.on("disconnected", () => {
-        try {
-          peer.reconnect();
-        } catch (e) {
-        }
-      });
-      peer.on("error", (err) => {
-        if (active === "relay") return;
-        if (err.type === "peer-unavailable") {
-          setTimeout(connect, 4e3);
-          return;
-        }
-        if (["network", "server-error", "socket-error", "socket-closed"].includes(err.type)) setTimeout(() => {
+        const me = st.conn = st.peer.connect(PREFIX + code.toLowerCase(), { reliable: true });
+        me.on("open", () => {
+          if (st.dead || st.active === "relay") {
+            try {
+              me.close();
+            } catch (e) {
+            }
+            return;
+          }
+          ready("peer");
+        });
+        me.on("data", (d) => {
+          if (st.dead || st.active !== "peer") return;
+          lastPong = Date.now();
+          onMsg(d);
+        });
+        me.on("close", () => {
+          if (st.dead || st.conn !== me || st.active === "relay") return;
+          onStatus("perdu");
+          const t = setTimeout(() => {
+            if (st.conn === me) connect();
+          }, backoff);
+          st.timers.push(t);
+          backoff = Math.min(1e4, backoff * 1.5);
+        });
+        me.on("error", () => {
+        });
+      };
+      const makePeer = () => {
+        if (st.dead || !hasPeer()) return;
+        const p = st.peer = new Peer(peerOpts());
+        p.on("open", connect);
+        p.on("disconnected", () => {
+          if (st.dead || p.destroyed) return;
           try {
-            peer.destroy();
+            p.reconnect();
           } catch (e) {
           }
-          makePeer();
-        }, 8e3);
-      });
-    };
-    makePeer();
-    setTimeout(() => {
-      if (!active && !closed) onStatus("lent");
-    }, 7e3);
-    setTimeout(() => {
-      if (!active && !closed) onStatus("introuvable");
-    }, 2e4);
+        });
+        p.on("error", (err) => {
+          if (st.dead || st.active === "relay") return;
+          if (err.type === "peer-unavailable") {
+            st.timers.push(setTimeout(connect, 4e3));
+            return;
+          }
+          if (["network", "server-error", "socket-error", "socket-closed"].includes(err.type)) st.timers.push(setTimeout(() => {
+            try {
+              p.destroy();
+            } catch (e) {
+            }
+            if (!st.dead) makePeer();
+          }, 8e3));
+        });
+      };
+      if (m !== "relay") makePeer();
+      st.timers.push(setTimeout(() => {
+        if (!st.active && !st.dead) onStatus("lent");
+      }, 7e3));
+      st.timers.push(setTimeout(() => {
+        if (!st.active && !st.dead) onStatus("introuvable");
+      }, 2e4));
+      if (m !== "auto") st.timers.push(setTimeout(() => {
+        if (!st.active && !st.dead) {
+          api.mode = "auto";
+          restart();
+        }
+      }, 25e3));
+    }
+    start();
     return api;
   }
   return { host, join, LOCAL };
@@ -15121,6 +15161,19 @@ const NET = (() => {
   const esc = (v) => String(v != null ? v : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const eur = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }) + " \u20AC";
   const pct = (v) => (Math.round(v * 10) / 10).toLocaleString("fr-FR") + " %";
+  const NETMODE = { get() {
+    try {
+      return localStorage.getItem("eco-net") || "auto";
+    } catch (e) {
+      return "auto";
+    }
+  }, set(v) {
+    try {
+      localStorage.setItem("eco-net", v);
+    } catch (e) {
+    }
+  } };
+  const NETLIB = { auto: "\u{1F50C} Auto", peer: "\u26A1 Directe", relay: "\u{1F4E1} Relais" };
   const store = { get(k) {
     try {
       return JSON.parse(localStorage.getItem(k));
@@ -15228,6 +15281,7 @@ const NET = (() => {
         <h2>Rejoindre la partie</h2>
         <form class="form" id="jf">
           <div><label>Je joue sur</label><div class="modepick"><label><input type="radio" name="devm" value="pc" ${DEVMODE.get() === "pc" ? "checked" : ""}>\u{1F4BB} Ordinateur</label><label><input type="radio" name="devm" value="mobile" ${DEVMODE.get() === "mobile" ? "checked" : ""}>\u{1F4F1} T\xE9l\xE9phone</label></div></div>
+          <div><label>Connexion</label><div class="modepick">${["auto", "peer", "relay"].map((v) => `<label><input type="radio" name="netm" value="${v}" ${NETMODE.get() === v ? "checked" : ""}>${NETLIB[v]}</label>`).join("")}</div><p class="tiny mut" style="margin:2px 0 0">Laisse \xAB Auto \xBB. Si la connexion bloque, essaie \xAB Relais \xBB (ou \xAB Directe \xBB).</p></div>
           <label>Code de la partie<input id="jcode" class="code-in" maxlength="4" autocomplete="off" required value="${esc((saved == null ? void 0 : saved.code) || "")}"></label>
           <label>Ton pr\xE9nom<input id="jname" maxlength="30" required value="${esc((saved == null ? void 0 : saved.student) || "")}"></label>
           <label>Nom de ton entreprise<input id="jfirm" maxlength="40" required value="${esc((saved == null ? void 0 : saved.firm) || "")}" placeholder="ex. Studio Lina"></label>
@@ -15238,6 +15292,10 @@ const NET = (() => {
       </div></div>`;
       $("#tutogo").onclick = () => Tuto.open();
       document.querySelectorAll("input[name=devm]").forEach((x) => x.onchange = () => DEVMODE.set(x.value));
+      document.querySelectorAll("input[name=netm]").forEach((x) => x.onchange = () => {
+        NETMODE.set(x.value);
+        if (Student.net && Student.net.setMode) Student.net.setMode(x.value);
+      });
       $("#jf").addEventListener("submit", (e) => {
         e.preventDefault();
         Student.connect($("#jcode").value.trim().toUpperCase(), $("#jname").value.trim(), $("#jfirm").value.trim());
@@ -15272,6 +15330,7 @@ const NET = (() => {
       $("#jgo").disabled = true;
       if (this.net) this.net.close();
       this.net = NET.join(code, {
+        mode: NETMODE.get(),
         onMsg: (m) => this.onMsg(m),
         onStatus: (s, why) => {
           this.status = s;
@@ -15287,6 +15346,15 @@ const NET = (() => {
       if (!m || typeof m !== "object") return;
       if (m.t === "choosePack") {
         this.choosePack(m.packs);
+        return;
+      }
+      if (m.t === "netmode" && ["auto", "peer", "relay"].includes(m.mode)) {
+        if (NETMODE.get() !== m.mode) {
+          NETMODE.set(m.mode);
+          const b = $("#tnet");
+          if (b) b.textContent = NETLIB[m.mode];
+          setTimeout(() => this.net && this.net.setMode && this.net.setMode(m.mode), 300);
+        }
         return;
       }
       if (m.t === "kicked") {
@@ -15400,11 +15468,18 @@ const NET = (() => {
       ROOT.innerHTML = `<div class="app">
       <div class="top"><div id="tav" class="tav"></div><div><div class="name" id="tname"></div><div class="tiny" id="tsub" style="opacity:.75"></div></div>
         <div class="kv"><b id="tweek"></b><span>semaine</span></div><div class="kv"><b id="tcash"></b><span>tr\xE9sorerie</span></div><div class="kv"><b id="trank"></b><span>classement</span></div>
-        <div class="sp"></div><span id="netst" class="tiny"></span><button class="ghost" id="tdev" style="color:#fff;border-color:#fff6" title="Changer d'affichage">${DEVMODE.get() === "mobile" ? "\u{1F4BB}" : "\u{1F4F1}"}</button><button class="ghost" id="thelp" style="color:#fff;border-color:#fff6">? Aide</button><div class="chrono" id="tchrono">\u2013</div></div><div class="alert30 hide" id="alert30">\u23F0 Plus que 30 secondes : ta semaine va \xEAtre valid\xE9e automatiquement !</div>
+        <div class="sp"></div><span id="netst" class="tiny"></span><button class="ghost" id="tnet" style="color:#fff;border-color:#fff6" title="Changer de mode de connexion">${NETLIB[NETMODE.get()]}</button><button class="ghost" id="tdev" style="color:#fff;border-color:#fff6" title="Changer d'affichage">${DEVMODE.get() === "mobile" ? "\u{1F4BB}" : "\u{1F4F1}"}</button><button class="ghost" id="thelp" style="color:#fff;border-color:#fff6">? Aide</button><div class="chrono" id="tchrono">\u2013</div></div><div class="alert30 hide" id="alert30">\u23F0 Plus que 30 secondes : ta semaine va \xEAtre valid\xE9e automatiquement !</div>
       <aside class="side"><nav class="nav" id="nav"></nav><div class="bigav" id="bigav"></div></aside>
       <main class="main" id="main"></main>
       <div class="bar" id="bar"></div></div><div id="pausebox" class="modal hide"><div class="card" style="text-align:center;max-width:460px"><div style="font-size:60px">\u23F8</div><h2>Partie en pause</h2><p>L'enseignant a mis la partie en pause. Ton entreprise est sauvegard\xE9e.</p><p class="small mut">Si la reprise a lieu un autre jour : rouvre ce lien, tape le m\xEAme code, ton pr\xE9nom et le nom de ton entreprise.</p></div></div>`;
       $("#thelp").onclick = () => Tuto.open();
+      $("#tnet").onclick = () => {
+        const o = ["auto", "peer", "relay"];
+        const v = o[(o.indexOf(NETMODE.get()) + 1) % 3];
+        NETMODE.set(v);
+        $("#tnet").textContent = NETLIB[v];
+        if (this.net && this.net.setMode) this.net.setMode(v);
+      };
       $("#tdev").onclick = () => {
         DEVMODE.set(DEVMODE.get() === "mobile" ? "pc" : "mobile");
         $("#tdev").textContent = DEVMODE.get() === "mobile" ? "\u{1F4BB}" : "\u{1F4F1}";
@@ -16400,6 +16475,7 @@ const NET = (() => {
       }
       this.netState = "Connexion\u2026";
       this.net = NET.host(this.g.code, {
+        mode: this.g.options.net || "auto",
         onMsg: (id, m) => this.onMsg(id, m),
         onOpen: () => {
           this.netState = NET.LOCAL ? "Mode test local" : "En ligne";
@@ -16428,6 +16504,20 @@ const NET = (() => {
       }
       if (g.phase === "brief" && g.deadline && el) el.textContent = fmtTime((g.deadline - Date.now()) / 1e3);
       if (g.paused && el) el.textContent = "\u23F8 Pause";
+    },
+    setNet(m) {
+      const g = this.g;
+      if (!g || g.sim || (g.options.net || "auto") === m) return;
+      for (const cid of Object.keys(this.conns || {})) this.net.send(cid, { t: "netmode", mode: m });
+      g.options.net = m;
+      this.save();
+      setTimeout(() => {
+        try {
+          this.net.close();
+        } catch (e) {
+        }
+        this.open();
+      }, 1200);
     },
     kick(token) {
       const g = this.g, f = g.firms[token];
@@ -16730,7 +16820,7 @@ const NET = (() => {
       const sf = this.sel && g.firms[this.sel];
       ROOT.innerHTML = `<div class="prof">
       <div class="head"><div><div class="tiny mut">Code de la partie${g.label ? " \xB7 " + esc(g.label) : ""}</div><div class="bigcode">${esc(g.code)}</div></div>
-        <div>${g.sim ? `<div class="tiny mut">Simulation sans \xE9l\xE8ves</div><b class="small">Les entreprises sont jou\xE9es par l'ordinateur. Clique sur \xAB Lancer la semaine \xBB pour avancer.</b>` : `<div class="tiny mut">Lien \xE0 donner aux \xE9l\xE8ves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b>`}<div class="tiny mut">R\xE9seau : ${esc(this.netState || "")} \xB7 sc\xE9nario : ${esc(g.scenario.nom)} \xB7 difficult\xE9 ${g.options.diff || 3}/5 \xB7 sujet version ${g.variant || "A"}</div></div>
+        <div>${g.sim ? `<div class="tiny mut">Simulation sans \xE9l\xE8ves</div><b class="small">Les entreprises sont jou\xE9es par l'ordinateur. Clique sur \xAB Lancer la semaine \xBB pour avancer.</b>` : `<div class="tiny mut">Lien \xE0 donner aux \xE9l\xE8ves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b>`}<div class="tiny mut">R\xE9seau : ${esc(this.netState || "")} \xB7 sc\xE9nario : ${esc(g.scenario.nom)} \xB7 difficult\xE9 ${g.options.diff || 3}/5 \xB7 sujet version ${g.variant || "A"}${g.sim ? "" : `<div class="modepick" style="margin-top:6px;max-width:420px">${["auto", "peer", "relay"].map((v) => `<label class="${(g.options.net || "auto") === v ? "on" : ""}"><input type="radio" name="hnet" value="${v}" ${(g.options.net || "auto") === v ? "checked" : ""}>${NETLIB[v]}</label>`).join("")}</div><div class="tiny mut">Connexion des \xE9l\xE8ves : \xAB Auto \xBB essaie les deux. Si des \xE9l\xE8ves n'arrivent pas \xE0 se connecter, passe en \xAB Relais \xBB. Ils basculent automatiquement.</div>`}</div></div>
         <span style="flex:1"></span><button class="sec" id="lbshow">Classement anim\xE9</button><button class="sec" id="scr">Ouvrir l'\xE9cran de projection</button></div>
       <div class="card row" style="margin-bottom:16px">
         ${g.phase === "lobby" ? `<b>${firms.length} entreprise(s) connect\xE9e(s)</b><button id="go">D\xE9marrer la partie</button>` : ""}
@@ -16914,6 +17004,7 @@ const NET = (() => {
         this.sel = this.sel === tr.dataset.t ? null : tr.dataset.t;
         this.renderGame();
       });
+      document.querySelectorAll("input[name=hnet]").forEach((x) => x.onchange = () => this.setNet(x.value));
       const kb = $("#kick");
       if (kb) kb.onclick = () => {
         if (kb.dataset.sure) this.kick(kb.dataset.t);
@@ -17138,6 +17229,7 @@ const NET = (() => {
     route2();
   });
   route2();
+  window.ECO_NET = () => Student.net && Student.net.how ? Student.net.how() : null;
 }
 </script>
 </body></html>

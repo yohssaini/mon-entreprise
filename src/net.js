@@ -18,7 +18,8 @@ const NET = (() => {
   const hasPeer = () => typeof Peer !== 'undefined' && !window.NO_PEER;
   const mq = url => mqtt.connect(url, { clientId: 'eco' + Math.random().toString(36).slice(2, 12), reconnectPeriod: 3000, connectTimeout: 8000, keepalive: 30, clean: true });
 
-  function host(code, { onMsg, onOpen, onError }) {
+  function host(code, { onMsg, onOpen, onError, mode }) {
+    mode = mode || 'auto';
     const conns = new Map();   // id -> conn PeerJS
     const relay = new Map();   // id -> client MQTT par lequel l'élève est arrivé
     const clients = [];
@@ -43,7 +44,7 @@ const NET = (() => {
       return api;
     }
     // relais MQTT : on se branche sur tous, l'élève arrivera par celui qui marche chez lui
-    if (hasMqtt()) BROKERS.forEach(url => {
+    if (mode !== 'peer' && hasMqtt()) BROKERS.forEach(url => {
       let c; try { c = mq(url); } catch (e) { return; }
       clients.push(c);
       c.on('connect', () => { c.subscribe(TOPIC + C + '/h'); open('relais'); });
@@ -57,7 +58,7 @@ const NET = (() => {
       c.on('error', () => { });
     });
     const start = () => {
-      if (closed || !hasPeer()) return;
+      if (closed || !hasPeer() || mode === 'relay') return;
       peer = new Peer(PREFIX + code.toLowerCase(), peerOpts());
       peer.on('open', () => { tries = 0; open('peer'); });
       peer.on('connection', conn => {
@@ -66,7 +67,7 @@ const NET = (() => {
         conn.on('close', () => { if (conns.get(conn.peer) === conn) conns.delete(conn.peer); });
         conn.on('error', () => { });
       });
-      peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
+      peer.on('disconnected', () => { if (closed || peer.destroyed) return; try { peer.reconnect(); } catch (e) { } });
       peer.on('error', err => {
         if (err.type === 'unavailable-id' && tries < 15) { tries++; try { peer.destroy(); } catch (e) { } setTimeout(start, 3000); return; }
         if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) { setTimeout(() => { try { peer.destroy(); } catch (e) { } start(); }, 8000); }
@@ -77,98 +78,112 @@ const NET = (() => {
     return api;
   }
 
-  function join(code, { onMsg, onStatus }) {
-    let peer = null, conn = null, bc = null, closed = false, backoff = 1500;
-    let active = null;            // 'peer' | 'relay'
-    let relayC = null;            // client MQTT retenu
-    const relayTry = [];
+  function join(code, { onMsg, onStatus, mode }) {
+    // mode : 'auto' (les deux, le premier qui répond), 'peer' (directe) ou 'relay' (relais)
     const C = code.toUpperCase();
     const myId = 'c' + Math.random().toString(36).slice(2, 10);
-    let lastPong = Date.now(), ready = false;
-    const becomeReady = how => {
-      if (closed) return;
-      if (!active) active = how;
-      if (active !== how) return;
-      lastPong = Date.now(); backoff = 1500; onStatus('ok'); ready = true;
-      if (how === 'relay' && peer) { try { peer.destroy(); } catch (e) { } }
-      api.onReady && api.onReady();
-    };
+    let closed = false, bc = null, lastPong = Date.now(), lostSince = 0, gen = 0;
+    let S = null;   // état d'une tentative : { peer, conn, relayTry, relayC, active, timers }
+    const useMode = () => api.mode || mode || 'auto';
     const api = {
+      mode: null, onReady: null,
       send(msg) {
         if (LOCAL) { bc.postMessage({ to: 'host', from: myId, data: msg }); return; }
-        if (active === 'peer' && conn && conn.open) { try { conn.send(msg); } catch (e) { } return; }
-        if (active === 'relay' && relayC && relayC.connected) { try { relayC.publish(TOPIC + C + '/h', JSON.stringify({ from: myId, data: msg })); } catch (e) { } return; }
-        if (conn && conn.open) { try { conn.send(msg); } catch (e) { } }
+        if (!S) return;
+        if (S.active === 'peer' && S.conn && S.conn.open) { try { S.conn.send(msg); } catch (e) { } return; }
+        if (S.active === 'relay' && S.relayC && S.relayC.connected) { try { S.relayC.publish(TOPIC + C + '/h', JSON.stringify({ from: myId, data: msg })); } catch (e) { } }
       },
-      onReady: null,
-      close() { closed = true; clearInterval(hb); try { peer && peer.destroy(); } catch (e) { } relayTry.forEach(c => { try { c.end(true); } catch (e) { } }); },
+      close() { closed = true; clearInterval(hb); stop(); },
       pong() { lastPong = Date.now(); },
-      reconnect() {
-        if (LOCAL || closed) return; lastPong = Date.now();
-        if (active === 'relay' && relayC) { sayHi(relayC); return; }
-        try { conn && conn.close(); } catch (e) { } if (peer && !peer.destroyed && peer.open) connect();
-      }
+      reconnect() { if (LOCAL || closed) return; restart(); },
+      setMode(m) { api.mode = m; if (!LOCAL && !closed) restart(); },
+      how() { return S && S.active; }
+    };
+    const stop = () => {
+      if (!S) return;
+      S.dead = true; S.timers.forEach(t => { clearTimeout(t); clearInterval(t); });
+      try { S.conn && S.conn.close(); } catch (e) { } try { S.peer && S.peer.destroy(); } catch (e) { }
+      S.relayTry.forEach(c => { try { c.end(true); } catch (e) { } });
+      S = null;
     };
     const hb = setInterval(() => {
       if (closed) return;
       api.send({ t: 'ping' });
-      if (!LOCAL && active && Date.now() - lastPong > 12000) { onStatus('perdu'); api.reconnect(); }
+      if (LOCAL || !S || !S.active) return;
+      if (Date.now() - lastPong > 12000) {
+        onStatus('perdu');
+        if (!lostSince) lostSince = Date.now();
+        if (Date.now() - lostSince > 20000) { lostSince = 0; api.mode = 'auto'; restart(); }   // on repart de zéro, avec tous les modes permis
+      } else lostSince = 0;
     }, 4000);
     if (LOCAL) {
-      bc = new BroadcastChannel('eco-' + code.toUpperCase());
+      bc = new BroadcastChannel('eco-' + C);
       bc.onmessage = e => { const { to, data } = e.data || {}; if (to === myId) onMsg(data); };
       setTimeout(() => { onStatus('ok'); api.onReady && api.onReady(); }, 50);
       return api;
     }
-    // --- relais MQTT
-    const sayHi = c => { try { c.publish(TOPIC + C + '/h', JSON.stringify({ from: myId, data: { t: '__hi' } })); } catch (e) { } };
-    if (hasMqtt()) BROKERS.forEach(url => {
-      let c; try { c = mq(url); } catch (e) { return; }
-      relayTry.push(c);
-      let hiT = null;
-      c.on('connect', () => {
-        c.subscribe(TOPIC + C + '/c/' + myId, () => sayHi(c));
-        clearInterval(hiT); hiT = setInterval(() => { if (relayC === c || closed) { clearInterval(hiT); return; } if (!relayC) sayHi(c); else clearInterval(hiT); }, 3000);
+    function restart() { stop(); start(); }
+    function start() {
+      const st = S = { peer: null, conn: null, relayTry: [], relayC: null, active: null, timers: [], dead: false }; gen++;
+      const m = useMode();
+      const ready = how => {
+        if (st.dead) return;
+        if (!st.active) st.active = how;
+        if (st.active !== how) return;
+        lastPong = Date.now(); onStatus('ok');
+        if (how === 'relay' && st.peer) { try { st.peer.destroy(); } catch (e) { } st.peer = null; }
+        if (how === 'peer') { st.relayTry.forEach(c => { try { c.end(true); } catch (e) { } }); st.relayTry = []; }
+        api.onReady && api.onReady();
+      };
+      const sayHi = c => { try { c.publish(TOPIC + C + '/h', JSON.stringify({ from: myId, data: { t: '__hi' } })); } catch (e) { } };
+      if (m !== 'peer' && hasMqtt()) BROKERS.forEach(url => {
+        let c; try { c = mq(url); } catch (e) { return; }
+        st.relayTry.push(c);
+        c.on('connect', () => {
+          if (st.dead) return;
+          c.subscribe(TOPIC + C + '/c/' + myId, () => sayHi(c));
+          const t = setInterval(() => { if (st.dead || st.relayC) { clearInterval(t); return; } sayHi(c); }, 3000); st.timers.push(t);
+        });
+        c.on('message', (t, buf) => {
+          if (st.dead) return;
+          let msg; try { msg = JSON.parse(buf.toString()); } catch (e) { return; }
+          if (msg && msg.t === '__ok') {
+            if (!st.relayC && st.active !== 'peer') { st.relayC = c; st.relayTry.forEach(o => { if (o !== c) try { o.end(true); } catch (e) { } }); st.relayTry = [c]; }
+            if (st.relayC === c) ready('relay');
+            return;
+          }
+          if (st.relayC !== c || st.active !== 'relay') return;
+          lastPong = Date.now(); onMsg(msg);
+        });
+        c.on('error', () => { });
       });
-      c.on('message', (t, buf) => {
-        let m; try { m = JSON.parse(buf.toString()); } catch (e) { return; }
-        if (m && m.t === '__ok') {
-          if (!relayC) { relayC = c; relayTry.forEach(o => { if (o !== c) try { o.end(true); } catch (e) { } }); }
-          if (relayC === c && active !== 'peer') becomeReady('relay');
-          return;
-        }
-        if (relayC !== c) return;
-        lastPong = Date.now();
-        if (active === 'relay') onMsg(m);
-      });
-      c.on('error', () => { });
-    });
-    // --- PeerJS
-    const connect = () => {
-      if (closed || active === 'relay') return;
-      if (conn) { try { conn.removeAllListeners(); conn.close(); } catch (e) { } }
-      conn = peer.connect(PREFIX + code.toLowerCase(), { reliable: true });
-      const me = conn;
-      me.on('open', () => { if (active === 'relay') { try { me.close(); } catch (e) { } return; } becomeReady('peer'); });
-      me.on('data', d => { if (active !== 'peer') return; lastPong = Date.now(); onMsg(d); });
-      me.on('close', () => { if (conn !== me || active === 'relay') return; onStatus('perdu'); setTimeout(() => { if (conn === me) connect(); }, backoff); backoff = Math.min(10000, backoff * 1.5); });
-      me.on('error', () => { });
-    };
-    const makePeer = () => {
-      if (closed || !hasPeer()) return;
-      peer = new Peer(peerOpts());
-      peer.on('open', connect);
-      peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
-      peer.on('error', err => {
-        if (active === 'relay') return;
-        if (err.type === 'peer-unavailable') { setTimeout(connect, 4000); return; }
-        if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) setTimeout(() => { try { peer.destroy(); } catch (e) { } makePeer(); }, 8000);
-      });
-    };
-    makePeer();
-    // messages d'attente
-    setTimeout(() => { if (!active && !closed) onStatus('lent'); }, 7000);
-    setTimeout(() => { if (!active && !closed) onStatus('introuvable'); }, 20000);
+      let backoff = 1500;
+      const connect = () => {
+        if (st.dead || st.active === 'relay' || !st.peer) return;
+        if (st.conn) { try { st.conn.removeAllListeners(); st.conn.close(); } catch (e) { } }
+        const me = st.conn = st.peer.connect(PREFIX + code.toLowerCase(), { reliable: true });
+        me.on('open', () => { if (st.dead || st.active === 'relay') { try { me.close(); } catch (e) { } return; } ready('peer'); });
+        me.on('data', d => { if (st.dead || st.active !== 'peer') return; lastPong = Date.now(); onMsg(d); });
+        me.on('close', () => { if (st.dead || st.conn !== me || st.active === 'relay') return; onStatus('perdu'); const t = setTimeout(() => { if (st.conn === me) connect(); }, backoff); st.timers.push(t); backoff = Math.min(10000, backoff * 1.5); });
+        me.on('error', () => { });
+      };
+      const makePeer = () => {
+        if (st.dead || !hasPeer()) return;
+        const p = st.peer = new Peer(peerOpts());
+        p.on('open', connect);
+        p.on('disconnected', () => { if (st.dead || p.destroyed) return; try { p.reconnect(); } catch (e) { } });
+        p.on('error', err => {
+          if (st.dead || st.active === 'relay') return;
+          if (err.type === 'peer-unavailable') { st.timers.push(setTimeout(connect, 4000)); return; }
+          if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) st.timers.push(setTimeout(() => { try { p.destroy(); } catch (e) { } if (!st.dead) makePeer(); }, 8000));
+        });
+      };
+      if (m !== 'relay') makePeer();
+      st.timers.push(setTimeout(() => { if (!st.active && !st.dead) onStatus('lent'); }, 7000));
+      st.timers.push(setTimeout(() => { if (!st.active && !st.dead) onStatus('introuvable'); }, 20000));
+      if (m !== 'auto') st.timers.push(setTimeout(() => { if (!st.active && !st.dead) { api.mode = 'auto'; restart(); } }, 25000));
+    }
+    start();
     return api;
   }
   return { host, join, LOCAL };

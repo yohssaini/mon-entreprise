@@ -4,6 +4,8 @@ const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const eur = (v, d = 0) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' €';
 const pct = v => (Math.round(v * 10) / 10).toLocaleString('fr-FR') + ' %';
+const NETMODE = { get() { try { return localStorage.getItem('eco-net') || 'auto'; } catch (e) { return 'auto'; } }, set(v) { try { localStorage.setItem('eco-net', v); } catch (e) { } } };
+const NETLIB = { auto: '🔌 Auto', peer: '⚡ Directe', relay: '📡 Relais' };
 const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }, del(k) { try { localStorage.removeItem(k); } catch (e) { } } };
 const ROOT = $('#root');
 const DEVMODE = { get() { return store.get('eco-mode') || (matchMedia('(max-width: 700px)').matches || /Mobi|Android|iPhone/i.test(navigator.userAgent) ? 'mobile' : 'pc'); }, set(m) { store.set('eco-mode', m); this.apply(); }, apply() { const m = this.get(); document.body.classList.toggle('mobile', m === 'mobile'); document.body.classList.toggle('pc', m === 'pc'); } };
@@ -114,6 +116,7 @@ const Home = {
         <h2>Rejoindre la partie</h2>
         <form class="form" id="jf">
           <div><label>Je joue sur</label><div class="modepick"><label><input type="radio" name="devm" value="pc" ${DEVMODE.get() === 'pc' ? 'checked' : ''}>💻 Ordinateur</label><label><input type="radio" name="devm" value="mobile" ${DEVMODE.get() === 'mobile' ? 'checked' : ''}>📱 Téléphone</label></div></div>
+          <div><label>Connexion</label><div class="modepick">${['auto', 'peer', 'relay'].map(v => `<label><input type="radio" name="netm" value="${v}" ${NETMODE.get() === v ? 'checked' : ''}>${NETLIB[v]}</label>`).join('')}</div><p class="tiny mut" style="margin:2px 0 0">Laisse « Auto ». Si la connexion bloque, essaie « Relais » (ou « Directe »).</p></div>
           <label>Code de la partie<input id="jcode" class="code-in" maxlength="4" autocomplete="off" required value="${esc(saved?.code || '')}"></label>
           <label>Ton prénom<input id="jname" maxlength="30" required value="${esc(saved?.student || '')}"></label>
           <label>Nom de ton entreprise<input id="jfirm" maxlength="40" required value="${esc(saved?.firm || '')}" placeholder="ex. Studio Lina"></label>
@@ -124,6 +127,7 @@ const Home = {
       </div></div>`;
     $('#tutogo').onclick = () => Tuto.open();
     document.querySelectorAll('input[name=devm]').forEach(x => x.onchange = () => DEVMODE.set(x.value));
+    document.querySelectorAll('input[name=netm]').forEach(x => x.onchange = () => { NETMODE.set(x.value); if (Student.net && Student.net.setMode) Student.net.setMode(x.value); });
     $('#jf').addEventListener('submit', e => { e.preventDefault(); Student.connect($('#jcode').value.trim().toUpperCase(), $('#jname').value.trim(), $('#jfirm').value.trim()); });
     if (saved?.code && saved?.token) $('#jmsg').textContent = 'Tu étais connecté·e à la partie ' + saved.code + '. Clique sur Rejoindre pour revenir dans ton entreprise.';
   }
@@ -151,6 +155,7 @@ const Student = {
     $('#jmsg').textContent = 'Connexion à la partie…'; $('#jgo').disabled = true;
     if (this.net) this.net.close();
     this.net = NET.join(code, {
+      mode: NETMODE.get(),
       onMsg: m => this.onMsg(m),
       onStatus: (s, why) => {
         this.status = s;
@@ -164,6 +169,7 @@ const Student = {
   onMsg(m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'choosePack') { this.choosePack(m.packs); return; }
+    if (m.t === 'netmode' && ['auto', 'peer', 'relay'].includes(m.mode)) { if (NETMODE.get() !== m.mode) { NETMODE.set(m.mode); const b = $('#tnet'); if (b) b.textContent = NETLIB[m.mode]; setTimeout(() => this.net && this.net.setMode && this.net.setMode(m.mode), 300); } return; }
     if (m.t === 'kicked') { store.set('eco-student', null); try { this.net.close(); } catch (e) { } this.net = null; $('#root').innerHTML = '<div class="center"><div class="card" style="max-width:480px"><h2>Tu as été retiré·e de la partie</h2><p>L\'enseignant t\'a retiré·e de cette partie. Demande-lui si tu dois la rejoindre à nouveau.</p><button onclick="location.reload()">Retour à l\'accueil</button></div></div>'; return; }
     if (m.t === 'err') { const el = $('#jmsg'); if (el) { el.textContent = m.m; $('#jgo').disabled = false; } return; }
     if (m.t === 'welcome') { this.token = m.token; store.set('eco-student', { code: this.code, token: m.token, student: this.name, firm: this.firm }); return; }
@@ -212,11 +218,12 @@ const Student = {
     ROOT.innerHTML = `<div class="app">
       <div class="top"><div id="tav" class="tav"></div><div><div class="name" id="tname"></div><div class="tiny" id="tsub" style="opacity:.75"></div></div>
         <div class="kv"><b id="tweek"></b><span>semaine</span></div><div class="kv"><b id="tcash"></b><span>trésorerie</span></div><div class="kv"><b id="trank"></b><span>classement</span></div>
-        <div class="sp"></div><span id="netst" class="tiny"></span><button class="ghost" id="tdev" style="color:#fff;border-color:#fff6" title="Changer d'affichage">${DEVMODE.get() === 'mobile' ? '💻' : '📱'}</button><button class="ghost" id="thelp" style="color:#fff;border-color:#fff6">? Aide</button><div class="chrono" id="tchrono">–</div></div><div class="alert30 hide" id="alert30">⏰ Plus que 30 secondes : ta semaine va être validée automatiquement !</div>
+        <div class="sp"></div><span id="netst" class="tiny"></span><button class="ghost" id="tnet" style="color:#fff;border-color:#fff6" title="Changer de mode de connexion">${NETLIB[NETMODE.get()]}</button><button class="ghost" id="tdev" style="color:#fff;border-color:#fff6" title="Changer d'affichage">${DEVMODE.get() === 'mobile' ? '💻' : '📱'}</button><button class="ghost" id="thelp" style="color:#fff;border-color:#fff6">? Aide</button><div class="chrono" id="tchrono">–</div></div><div class="alert30 hide" id="alert30">⏰ Plus que 30 secondes : ta semaine va être validée automatiquement !</div>
       <aside class="side"><nav class="nav" id="nav"></nav><div class="bigav" id="bigav"></div></aside>
       <main class="main" id="main"></main>
       <div class="bar" id="bar"></div></div><div id="pausebox" class="modal hide"><div class="card" style="text-align:center;max-width:460px"><div style="font-size:60px">⏸</div><h2>Partie en pause</h2><p>L'enseignant a mis la partie en pause. Ton entreprise est sauvegardée.</p><p class="small mut">Si la reprise a lieu un autre jour : rouvre ce lien, tape le même code, ton prénom et le nom de ton entreprise.</p></div></div>`;
     $('#thelp').onclick = () => Tuto.open();
+    $('#tnet').onclick = () => { const o = ['auto', 'peer', 'relay']; const v = o[(o.indexOf(NETMODE.get()) + 1) % 3]; NETMODE.set(v); $('#tnet').textContent = NETLIB[v]; if (this.net && this.net.setMode) this.net.setMode(v); };
     $('#tdev').onclick = () => { DEVMODE.set(DEVMODE.get() === 'mobile' ? 'pc' : 'mobile'); $('#tdev').textContent = DEVMODE.get() === 'mobile' ? '💻' : '📱'; };
     clearInterval(this.tick); this.tick = setInterval(() => this.updChrono(), 500);
   },
@@ -788,6 +795,7 @@ const Prof = {
     if (this.g.sim) { this.net = { send() { }, close() { } }; this.netState = 'Simulation (sans élèves)'; clearInterval(this.tick); this.tick = setInterval(() => this.onTick(), 1000); this.renderGame(); return; }
     this.netState = 'Connexion…';
     this.net = NET.host(this.g.code, {
+      mode: this.g.options.net || 'auto',
       onMsg: (id, m) => this.onMsg(id, m),
       onOpen: () => { this.netState = NET.LOCAL ? 'Mode test local' : 'En ligne'; this.renderGame(); },
       onError: e => { this.netState = e; this.renderGame(); }
@@ -803,6 +811,12 @@ const Prof = {
     }
     if (g.phase === 'brief' && g.deadline && el) el.textContent = fmtTime((g.deadline - Date.now()) / 1000);
     if (g.paused && el) el.textContent = '⏸ Pause';
+  },
+  setNet(m) {
+    const g = this.g; if (!g || g.sim || (g.options.net || 'auto') === m) return;
+    for (const cid of Object.keys(this.conns || {})) this.net.send(cid, { t: 'netmode', mode: m });
+    g.options.net = m; this.save();
+    setTimeout(() => { try { this.net.close(); } catch (e) { } this.open(); }, 1200);
   },
   kick(token) {
     const g = this.g, f = g.firms[token]; if (!f) return;
@@ -964,7 +978,7 @@ const Prof = {
     const sf = this.sel && g.firms[this.sel];
     ROOT.innerHTML = `<div class="prof">
       <div class="head"><div><div class="tiny mut">Code de la partie${g.label ? ' · ' + esc(g.label) : ''}</div><div class="bigcode">${esc(g.code)}</div></div>
-        <div>${g.sim ? '<div class="tiny mut">Simulation sans élèves</div><b class="small">Les entreprises sont jouées par l\'ordinateur. Clique sur « Lancer la semaine » pour avancer.</b>' : `<div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b>`}<div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5 · sujet version ${g.variant || 'A'}</div></div>
+        <div>${g.sim ? '<div class="tiny mut">Simulation sans élèves</div><b class="small">Les entreprises sont jouées par l\'ordinateur. Clique sur « Lancer la semaine » pour avancer.</b>' : `<div class="tiny mut">Lien à donner aux élèves</div><b class="small" style="word-break:break-all">${esc(baseUrl())}</b>`}<div class="tiny mut">Réseau : ${esc(this.netState || '')} · scénario : ${esc(g.scenario.nom)} · difficulté ${g.options.diff || 3}/5 · sujet version ${g.variant || 'A'}${g.sim ? '' : `<div class="modepick" style="margin-top:6px;max-width:420px">${['auto', 'peer', 'relay'].map(v => `<label class="${(g.options.net || 'auto') === v ? 'on' : ''}"><input type="radio" name="hnet" value="${v}" ${(g.options.net || 'auto') === v ? 'checked' : ''}>${NETLIB[v]}</label>`).join('')}</div><div class="tiny mut">Connexion des élèves : « Auto » essaie les deux. Si des élèves n'arrivent pas à se connecter, passe en « Relais ». Ils basculent automatiquement.</div>`}</div></div>
         <span style="flex:1"></span><button class="sec" id="lbshow">Classement animé</button><button class="sec" id="scr">Ouvrir l'écran de projection</button></div>
       <div class="card row" style="margin-bottom:16px">
         ${g.phase === 'lobby' ? `<b>${firms.length} entreprise(s) connectée(s)</b><button id="go">Démarrer la partie</button>` : ''}
@@ -1036,6 +1050,7 @@ const Prof = {
     $('#prtall').onclick = () => printHtml(g.order.map(t => { const f = g.firms[t]; return bilanHtml(ENG.studentView(g, f), f.diag.map(d => DIAG_LIB[d.vrai])); }).join('<div class="pbreak"></div>'));
     $('#quit').onclick = () => { if ($('#quit').dataset.sure) { this.net && this.net.close(); clearInterval(this.tick); this.g = null; location.hash = '#prof'; location.reload(); } else { $('#quit').dataset.sure = 1; $('#quit').textContent = 'Retour au tableau de bord ? (la partie reste sauvegardée)'; } };
     document.querySelectorAll('tr[data-t]').forEach(tr => tr.onclick = () => { this.sel = this.sel === tr.dataset.t ? null : tr.dataset.t; this.renderGame(); });
+    document.querySelectorAll('input[name=hnet]').forEach(x => x.onchange = () => this.setNet(x.value));
     const kb = $('#kick'); if (kb) kb.onclick = () => { if (kb.dataset.sure) this.kick(kb.dataset.t); else { kb.dataset.sure = '1'; kb.textContent = 'Confirmer : retirer définitivement ?'; } };
     this.onTick();
   },
@@ -1171,4 +1186,5 @@ const Screen = {
 
 addEventListener('hashchange', () => { if (location.hash === '#prof' && Prof.g) return Prof.renderGame(); route(); });
 route();
+window.ECO_NET = () => (Student.net && Student.net.how ? Student.net.how() : null);
 }
