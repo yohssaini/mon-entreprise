@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-20.4">
+<meta name="version" content="2026-12-20.5">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -14393,6 +14393,78 @@ const ENG = /* @__PURE__ */ (() => {
         "Le stock doit couvrir la consommation de la semaine, car la commande n'arrive que la semaine suivante. Les pertes regroupent produits p\xE9rim\xE9s, frais de stockage et factures fausses non contest\xE9es.",
         rup > 0 ? "Les ruptures font perdre des clients ET de la r\xE9putation." : pertes >= 100 ? "Le surstock immobilise de l'argent qui manque ensuite en tr\xE9sorerie." : "Stock bien ma\xEEtris\xE9.",
         "Commande chaque semaine l'\xE9quivalent de ta consommation, et v\xE9rifie bon de commande, bon de livraison et facture."
+      );
+      if (g.options.seuils !== false) {
+        let ok = 0, tot = 0;
+        const S = f.seuils || {};
+        for (const p of pack.prestations) {
+          const C = Math.round(p.base);
+          const V = { min: Math.round(C * 0.5), al: Math.round(C * 1.5), max: Math.round(C * 2.5) };
+          for (const k of ["min", "al", "max"]) {
+            tot++;
+            if (S[p.k] && S[p.k][k] != null && Math.abs(S[p.k][k] - V[k]) <= 1) ok++;
+          }
+        }
+        add(
+          "Seuils de stock",
+          `${ok}/${tot} seuils justes`,
+          `${tot}/${tot}`,
+          ok === tot,
+          "Les seuils (minimum, alerte, maximum) te disent quand commander et combien garder. Ils d\xE9pendent de ta consommation, du d\xE9lai de livraison et de la s\xE9curit\xE9 que tu veux garder.",
+          ok === tot ? "Des seuils justes \xE9vitent \xE0 la fois les ruptures et le surstock." : "Avec des seuils faux, les signaux 'commande' ou 'surstock' arrivent au mauvais moment : ruptures ou argent immobilis\xE9.",
+          ok === tot ? "Revois tes seuils si ta consommation change (pub, saison, recrutement)." : "Reprends la m\xE9thode : stock minimum = s\xE9curit\xE9 ; alerte = minimum + consommation pendant le d\xE9lai ; maximum = alerte + une semaine de consommation."
+        );
+      }
+    }
+    const totDem = (r) => pack.prestations.reduce((a, p) => a + (r.dem[p.k] || 0), 0);
+    if (!pack.simple && n >= 3) {
+      const pubs = R.map((r) => r.dsum && r.dsum.pub || 0), sans = pubs.filter((x) => !x).length, gros = pubs.filter((x) => x >= 500).length;
+      const d0 = totDem(R[0]), d1 = totDem(R[n - 1]), evo = d0 > 0 ? (d1 / d0 - 1) * 100 : 0;
+      const val = sans === n ? "aucune publicit\xE9" : `${n - sans} semaine${n - sans > 1 ? "s" : ""} sur ${n} avec de la publicit\xE9`;
+      add(
+        "Publicit\xE9",
+        val,
+        "un budget mod\xE9r\xE9, chaque semaine",
+        sans <= 1 && gros <= 1,
+        `Ta demande est pass\xE9e de ${fr(d0)} \xE0 ${fr(d1)} clients par semaine (${evo >= 0 ? "+" : ""}${fr(evo)} %). Une partie de la client\xE8le est fid\xE8le ; les autres clients oublient vite un commerce qu'ils ne voient plus, et l'effet d'une publicit\xE9 s'estompe en quelques semaines.`,
+        sans > n / 2 ? "Sans publicit\xE9, la client\xE8le de passage glisse peu \xE0 peu vers les concurrents : sur une ann\xE9e, l'entreprise ne garde que ses fid\xE8les." : gros >= 2 ? "Un tr\xE8s gros budget attire du monde, mais chaque euro suppl\xE9mentaire rapporte de moins en moins : la publicit\xE9 finit par co\xFBter plus qu'elle ne rapporte." : "Une pr\xE9sence r\xE9guli\xE8re entretient la notori\xE9t\xE9.",
+        sans > n / 2 ? "Un petit budget r\xE9gulier vaut mieux que rien, ou qu'un gros coup de temps en temps." : gros >= 2 ? "Compare ce que la pub t'a co\xFBt\xE9 et les clients gagn\xE9s : un budget plus modeste suffit souvent." : "V\xE9rifie que ton \xE9quipe peut servir les clients que la publicit\xE9 attire."
+      );
+    }
+    if (n >= 3) {
+      const loadAvg2 = R.reduce((a, r) => a + (r.load || 0), 0) / n;
+      const pr = pack.prestations.reduce((a, p) => a + f.prices[p.k] / p.ref, 0) / pack.prestations.length;
+      if (loadAvg2 > 1.1 && pr <= 1.03) add(
+        "Prix et planning",
+        `planning rempli \xE0 ${fr(loadAvg2 * 100)} % \xB7 prix ${pr >= 1 ? "+" : ""}${fr((pr - 1) * 100)} % / march\xE9`,
+        "des prix qui suivent la demande",
+        false,
+        "Ton planning \xE9tait souvent plein : des clients sont repartis sans \xEAtre servis. Quand la demande d\xE9passe ce que l'\xE9quipe peut faire, on peut monter un peu les prix ou recruter.",
+        "Un commerce d\xE9bord\xE9 et pas cher s'\xE9puise : salari\xE9s fatigu\xE9s, clients qui attendent, marge trop faible.",
+        "Teste une petite hausse de prix et observe les clients ; ou recrute si la demande reste forte plusieurs semaines."
+      );
+      else if (pr > 1.15 && totDem(R[n - 1]) < totDem(R[0])) add(
+        "Prix et client\xE8le",
+        `prix ${fr((pr - 1) * 100)} % au-dessus du march\xE9`,
+        "un prix justifi\xE9 par la qualit\xE9",
+        false,
+        "Les clients comparent : un prix nettement plus \xE9lev\xE9 fait partir une partie d'entre eux, sauf si la qualit\xE9 du service suit.",
+        "Sur la dur\xE9e, un prix trop haut sans qualit\xE9 r\xE9serve l'entreprise \xE0 quelques clients.",
+        "Justifie ton prix (gamme premium, \xE9quipe form\xE9e, pas d'attente) ou rapproche-toi du march\xE9."
+      );
+    }
+    if (n >= 3) {
+      const train = R.filter((r) => r.dsum && r.dsum.training).length, rais = R.filter((r) => r.dsum && r.dsum.raise).length;
+      const lostT = R.reduce((a, r) => a + Object.values(r.lost || {}).reduce((x, y) => x + y, 0), 0), servT = R.reduce((a, r) => a + Object.values(r.served || {}).reduce((x, y) => x + y, 0), 0);
+      const okS = (train > 0 || pack.simple) && rais > 0 && lostT < 0.1 * (lostT + servT);
+      add(
+        "Qualit\xE9 de service",
+        `${train} formation${train > 1 ? "s" : ""} \xB7 ${rais} semaine${rais > 1 ? "s" : ""} avec augmentation \xB7 ${fr(lostT / Math.max(1, lostT + servT) * 100)} % de clients non servis`,
+        "\xE9quipe form\xE9e, motiv\xE9e, disponible",
+        okS,
+        "Une partie des clients compare les commerces, et pour eux la qualit\xE9 du service compte encore plus que le prix : une \xE9quipe comp\xE9tente, de bonne humeur, disponible, et une bonne r\xE9putation.",
+        okS ? "Ces clients exigeants restent et font venir les autres." : "Sans formation ni reconnaissance, l'\xE9quipe s'use et ces clients partent chez les concurrents.",
+        okS ? "Continue : forme r\xE9guli\xE8rement, reconnais les efforts, \xE9vite les longues attentes." : "Forme tes salari\xE9s, augmente-les au bon moment et recrute avant que le planning d\xE9borde."
       );
     }
     return out;

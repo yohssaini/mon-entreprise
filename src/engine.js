@@ -757,6 +757,48 @@ const ENG = (() => {
         'Le stock doit couvrir la consommation de la semaine, car la commande n\'arrive que la semaine suivante. Les pertes regroupent produits périmés, frais de stockage et factures fausses non contestées.',
         rup > 0 ? 'Les ruptures font perdre des clients ET de la réputation.' : pertes >= 100 ? "Le surstock immobilise de l'argent qui manque ensuite en trésorerie." : 'Stock bien maîtrisé.',
         'Commande chaque semaine l\'équivalent de ta consommation, et vérifie bon de commande, bon de livraison et facture.');
+      if (g.options.seuils !== false) {
+        let ok = 0, tot = 0; const S = f.seuils || {};
+        for (const p of pack.prestations) { const C = Math.round(p.base); const V = { min: Math.round(C * 0.5), al: Math.round(C * 1.5), max: Math.round(C * 2.5) }; for (const k of ['min', 'al', 'max']) { tot++; if (S[p.k] && S[p.k][k] != null && Math.abs(S[p.k][k] - V[k]) <= 1) ok++; } }
+        add('Seuils de stock', `${ok}/${tot} seuils justes`, `${tot}/${tot}`, ok === tot,
+          "Les seuils (minimum, alerte, maximum) te disent quand commander et combien garder. Ils dépendent de ta consommation, du délai de livraison et de la sécurité que tu veux garder.",
+          ok === tot ? 'Des seuils justes évitent à la fois les ruptures et le surstock.' : "Avec des seuils faux, les signaux 'commande' ou 'surstock' arrivent au mauvais moment : ruptures ou argent immobilisé.",
+          ok === tot ? 'Revois tes seuils si ta consommation change (pub, saison, recrutement).' : "Reprends la méthode : stock minimum = sécurité ; alerte = minimum + consommation pendant le délai ; maximum = alerte + une semaine de consommation.");
+      }
+    }
+    // 9. publicité (lecture des effets, sans dévoiler les coefficients)
+    const totDem = r => pack.prestations.reduce((a, p) => a + (r.dem[p.k] || 0), 0);
+    if (!pack.simple && n >= 3) {
+      const pubs = R.map(r => (r.dsum && r.dsum.pub) || 0), sans = pubs.filter(x => !x).length, gros = pubs.filter(x => x >= 500).length;
+      const d0 = totDem(R[0]), d1 = totDem(R[n - 1]), evo = d0 > 0 ? (d1 / d0 - 1) * 100 : 0;
+      const val = sans === n ? 'aucune publicité' : `${n - sans} semaine${n - sans > 1 ? 's' : ''} sur ${n} avec de la publicité`;
+      add('Publicité', val, 'un budget modéré, chaque semaine', sans <= 1 && gros <= 1,
+        `Ta demande est passée de ${fr(d0)} à ${fr(d1)} clients par semaine (${evo >= 0 ? '+' : ''}${fr(evo)} %). Une partie de la clientèle est fidèle ; les autres clients oublient vite un commerce qu'ils ne voient plus, et l'effet d'une publicité s'estompe en quelques semaines.`,
+        sans > n / 2 ? "Sans publicité, la clientèle de passage glisse peu à peu vers les concurrents : sur une année, l'entreprise ne garde que ses fidèles." : gros >= 2 ? 'Un très gros budget attire du monde, mais chaque euro supplémentaire rapporte de moins en moins : la publicité finit par coûter plus qu\'elle ne rapporte.' : 'Une présence régulière entretient la notoriété.',
+        sans > n / 2 ? 'Un petit budget régulier vaut mieux que rien, ou qu\'un gros coup de temps en temps.' : gros >= 2 ? 'Compare ce que la pub t\'a coûté et les clients gagnés : un budget plus modeste suffit souvent.' : 'Vérifie que ton équipe peut servir les clients que la publicité attire.');
+    }
+    // 10. prix et planning
+    if (n >= 3) {
+      const loadAvg = R.reduce((a, r) => a + (r.load || 0), 0) / n;
+      const pr = pack.prestations.reduce((a, p) => a + f.prices[p.k] / p.ref, 0) / pack.prestations.length;
+      if (loadAvg > 1.1 && pr <= 1.03) add('Prix et planning', `planning rempli à ${fr(loadAvg * 100)} % · prix ${pr >= 1 ? '+' : ''}${fr((pr - 1) * 100)} % / marché`, 'des prix qui suivent la demande', false,
+        "Ton planning était souvent plein : des clients sont repartis sans être servis. Quand la demande dépasse ce que l'équipe peut faire, on peut monter un peu les prix ou recruter.",
+        'Un commerce débordé et pas cher s\'épuise : salariés fatigués, clients qui attendent, marge trop faible.',
+        'Teste une petite hausse de prix et observe les clients ; ou recrute si la demande reste forte plusieurs semaines.');
+      else if (pr > 1.15 && totDem(R[n - 1]) < totDem(R[0])) add('Prix et clientèle', `prix ${fr((pr - 1) * 100)} % au-dessus du marché`, 'un prix justifié par la qualité', false,
+        'Les clients comparent : un prix nettement plus élevé fait partir une partie d\'entre eux, sauf si la qualité du service suit.',
+        'Sur la durée, un prix trop haut sans qualité réserve l\'entreprise à quelques clients.',
+        'Justifie ton prix (gamme premium, équipe formée, pas d\'attente) ou rapproche-toi du marché.');
+    }
+    // 11. qualité de service
+    if (n >= 3) {
+      const train = R.filter(r => r.dsum && r.dsum.training).length, rais = R.filter(r => r.dsum && r.dsum.raise).length;
+      const lostT = R.reduce((a, r) => a + Object.values(r.lost || {}).reduce((x, y) => x + y, 0), 0), servT = R.reduce((a, r) => a + Object.values(r.served || {}).reduce((x, y) => x + y, 0), 0);
+      const okS = (train > 0 || pack.simple) && rais > 0 && lostT < 0.1 * (lostT + servT);
+      add('Qualité de service', `${train} formation${train > 1 ? 's' : ''} · ${rais} semaine${rais > 1 ? 's' : ''} avec augmentation · ${fr(lostT / Math.max(1, lostT + servT) * 100)} % de clients non servis`, 'équipe formée, motivée, disponible', okS,
+        "Une partie des clients compare les commerces, et pour eux la qualité du service compte encore plus que le prix : une équipe compétente, de bonne humeur, disponible, et une bonne réputation.",
+        okS ? 'Ces clients exigeants restent et font venir les autres.' : "Sans formation ni reconnaissance, l'équipe s'use et ces clients partent chez les concurrents.",
+        okS ? 'Continue : forme régulièrement, reconnais les efforts, évite les longues attentes.' : 'Forme tes salariés, augmente-les au bon moment et recrute avant que le planning déborde.');
     }
     return out;
   }
