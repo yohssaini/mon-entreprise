@@ -401,7 +401,10 @@ const ENG = (() => {
           const prev = f.dem0[p.k];
           if (prev > 0) v = clamp(v, prev * 0.7, prev * 1.3);            // au plus 30 % de clients qui changent d'une semaine à l'autre
           f.dem0[p.k] = v;
-          c.dem[p.k] = v;
+          // au-delà de +10 % au-dessus du marché, la fuite des clients s'accélère fortement
+          const gpx = pack.simple ? 1 : ({ eco: SEGS.eco.px, std: 1, prem: SEGS.prem.px })[f.gamme] || 1;
+          const over = f.prices[p.k] / (p.ref * gpx) - 1.10;   // référence : le prix attendu pour sa gamme
+          c.dem[p.k] = over > 0 ? v * Math.exp(-6.2 * Math.pow(over, 1.3)) : v;
         });
         g._mkt = g._mkt || {}; g._mkt[p.k] = r2((group.reduce((s, f) => s + f.prices[p.k], 0) + vPrice + p.ref * (1 + 0.01 * (w - 1))) / n);
       }
