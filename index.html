@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="version" content="2026-12-20.9">
+<meta name="version" content="2026-12-21.1">
 <title>Mon entreprise : simulation de gestion</title>
 <meta name="description" content="Simulation de gestion d'entreprise en classe : chaque élève dirige un salon de coiffure, un institut, un laboratoire de prothèse, un service d'aide à domicile ou une micro-crèche.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -13811,7 +13811,7 @@ const ENG = /* @__PURE__ */ (() => {
       const group = firms.filter((f) => f.pack === pid);
       const n = group.length + 2;
       const curve = g.scenario.courbe[Math.min(w - 1, g.scenario.courbe.length - 1)];
-      const e = g.scenario.sens * DF(g).sens * 2.35;
+      const e = g.scenario.sens * DF(g).sens * 2.6;
       for (const p of pack.prestations) {
         const vPrice = p.ref * (g.mods.lowcost ? 0.8 : 1) * (1 + 0.01 * (w - 1));
         const ratios = group.map((f) => f.prices[p.k] / p.ref).concat([vPrice / p.ref, p.ref * (1 + 0.01 * (w - 1)) / p.ref]);
@@ -13828,7 +13828,9 @@ const ENG = /* @__PURE__ */ (() => {
             const qualF = Math.pow(qual, sid === "prem" ? 3 : sid === "std" ? 1.2 : 0.3);
             const fit = pack.simple ? GAMME[f.gamme].attr : Math.max(...acc.map((a) => SEGS[a].fit[f.gamme] * (a === sid ? 1 : 0.9)));
             const repF = Math.pow(0.5 + f.rep / 100, S.repW);
-            const cheapPenalty = sid === "prem" && pr < 0.85 ? 0.75 : 1;
+            const gx = pack.simple ? 1 : { eco: SEGS.eco.px, std: 1, prem: SEGS.prem.px }[f.gamme] || 1;
+            const rr = pr / gx;
+            const cheapPenalty = (sid === "prem" && pr < 0.85 ? 0.75 : 1) * (rr < 0.75 ? Math.pow(rr / 0.75, es) * Math.exp(-3 * (0.75 - rr)) : 1);
             if (acc.length === 3) {
               const q = svcQ(f);
               return Math.pow(pr, -es) * Math.pow(q.serv, 2 * es) * Math.pow(q.rep, es) * Math.pow(q.dispo, es) * (f.horaires === "elargi" ? 1.08 : 1) * cheapPenalty;
@@ -13861,6 +13863,29 @@ const ENG = /* @__PURE__ */ (() => {
         });
         g._mkt = g._mkt || {};
         g._mkt[p.k] = r2((group.reduce((s, f) => s + f.prices[p.k], 0) + vPrice + p.ref * (1 + 0.01 * (w - 1))) / n);
+      }
+    }
+    for (const pid of [...new Set(firms.map((f) => f.pack))]) {
+      const grp = firms.filter((f) => f.pack === pid);
+      if (grp.length < 2) continue;
+      const pk = PK(g, pid);
+      const info = grp.map((f) => {
+        const c = ctx[f.token];
+        const tg = pk.simple ? 1 : GAMME[f.gamme].t;
+        const need = pk.prestations.reduce((a, p) => a + c.dem[p.k] * p.min * tg, 0);
+        return { f, c, tg, need, spare: Math.max(0, (c.cap || 0) - need) };
+      });
+      for (const p of pk.prestations) {
+        let pool = 0;
+        for (const x of info) if (x.c.cap > 0 && x.need > x.c.cap) pool += 0.6 * x.c.dem[p.k] * (1 - x.c.cap / x.need);
+        const free = info.filter((x) => x.spare > 0);
+        const totSpare = free.reduce((a, x) => a + x.spare, 0);
+        if (pool <= 0 || totSpare <= 0) continue;
+        for (const x of free) {
+          const add = Math.min(pool * x.spare / totSpare, x.spare / (p.min * x.tg));
+          x.c.dem[p.k] += add;
+          x.spare -= add * p.min * x.tg;
+        }
       }
     }
     for (const f of firms) {
@@ -14235,9 +14260,10 @@ const ENG = /* @__PURE__ */ (() => {
     eco: { nom: "Petits prix", pm: 0.95, ord: 1, raise: 3, rep: 3, hireAt: 1.05, info: false, pub: 0, gamme: "eco" }
   };
   function botDecision(g, f, prof) {
-    const B = BOTS[prof] || BOTS.bon;
+    let B = BOTS[prof] || BOTS.bon;
     if (B.passif) return { diag: "" };
     const pack = PK(g, f.pack), w = g.week, L = f.results[f.results.length - 1];
+    if (pack.simple && B.gamme) B = BOTS.bon;
     const d = { prices: {}, raises: {}, order: {}, diag: "D\xE9cision automatique" };
     pack.prestations.forEach((p) => {
       d.prices[p.k] = Math.round(p.ref * B.pm * 2) / 2;

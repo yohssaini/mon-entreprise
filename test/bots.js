@@ -1,6 +1,6 @@
 const E = require('../src/engine.js');
 const profs = Object.keys(E.BOTS);
-for (const diff of [1, 2, 3]) {
+for (const diff of [1, 2, 3, 4, 5]) {
   const acc = {};
   for (const pack of ['coiffure', 'esthetique', 'prothese', 'assp', 'aepa'])
     for (let seed = 1; seed <= 6; seed++) {

@@ -360,7 +360,7 @@ const ENG = (() => {
       const group = firms.filter(f => f.pack === pid);
       const n = group.length + 2;
       const curve = g.scenario.courbe[Math.min(w - 1, g.scenario.courbe.length - 1)];
-      const e = g.scenario.sens * DF(g).sens * 2.35;   // calibré : prix +10 % ≈ ventes −20 % au niveau 2
+      const e = g.scenario.sens * DF(g).sens * 2.6;   // calibré : prix +10 % ≈ ventes −20 % au niveau 2
       for (const p of pack.prestations) {
         const vPrice = p.ref * (g.mods.lowcost ? 0.8 : 1) * (1 + 0.01 * (w - 1));
         const ratios = group.map(f => f.prices[p.k] / p.ref).concat([vPrice / p.ref, p.ref * (1 + 0.01 * (w - 1)) / p.ref]);
@@ -377,7 +377,10 @@ const ENG = (() => {
             const qualF = Math.pow(qual, sid === 'prem' ? 3 : sid === 'std' ? 1.2 : 0.3);
             const fit = pack.simple ? GAMME[f.gamme].attr : Math.max(...acc.map(a => SEGS[a].fit[f.gamme] * (a === sid ? 1 : 0.9)));
             const repF = Math.pow(0.5 + f.rep / 100, S.repW);
-            const cheapPenalty = sid === 'prem' && pr < 0.85 ? 0.75 : 1;
+            // méfiance : plus de 25 % sous le prix attendu pour la gamme, la baisse de prix n'attire plus et inquiète
+            const gx = pack.simple ? 1 : ({ eco: SEGS.eco.px, std: 1, prem: SEGS.prem.px })[f.gamme] || 1;
+            const rr = pr / gx;
+            const cheapPenalty = (sid === 'prem' && pr < 0.85 ? 0.75 : 1) * (rr < 0.75 ? Math.pow(rr / 0.75, es) * Math.exp(-3 * (0.75 - rr)) : 1);
             if (acc.length === 3) {
               // 20 % de clients mobiles : la qualité de service compte double par rapport au prix
               const q = svcQ(f);
@@ -407,6 +410,19 @@ const ENG = (() => {
           c.dem[p.k] = over > 0 ? v * Math.exp(-6.2 * Math.pow(over, 1.3)) : v;
         });
         g._mkt = g._mkt || {}; g._mkt[p.k] = r2((group.reduce((s, f) => s + f.prices[p.k], 0) + vPrice + p.ref * (1 + 0.01 * (w - 1))) / n);
+      }
+    }
+    // 2 bis. clients refusés par une entreprise pleine : 60 % vont chez les concurrents qui ont de la place
+    for (const pid of [...new Set(firms.map(f => f.pack))]) {
+      const grp = firms.filter(f => f.pack === pid); if (grp.length < 2) continue;
+      const pk = PK(g, pid);
+      const info = grp.map(f => { const c = ctx[f.token]; const tg = pk.simple ? 1 : GAMME[f.gamme].t; const need = pk.prestations.reduce((a, p) => a + c.dem[p.k] * p.min * tg, 0); return { f, c, tg, need, spare: Math.max(0, (c.cap || 0) - need) }; });
+      for (const p of pk.prestations) {
+        let pool = 0;
+        for (const x of info) if (x.c.cap > 0 && x.need > x.c.cap) pool += 0.6 * x.c.dem[p.k] * (1 - x.c.cap / x.need);
+        const free = info.filter(x => x.spare > 0); const totSpare = free.reduce((a, x) => a + x.spare, 0);
+        if (pool <= 0 || totSpare <= 0) continue;
+        for (const x of free) { const add = Math.min(pool * x.spare / totSpare, x.spare / (p.min * x.tg)); x.c.dem[p.k] += add; x.spare -= add * p.min * x.tg; }
       }
     }
     // 3. production, finances, mises à jour
@@ -657,8 +673,9 @@ const ENG = (() => {
     eco: { nom: 'Petits prix', pm: 0.95, ord: 1.0, raise: 3, rep: 3, hireAt: 1.05, info: false, pub: 0, gamme: 'eco' }
   };
   function botDecision(g, f, prof) {
-    const B = BOTS[prof] || BOTS.bon; if (B.passif) return { diag: '' };
+    let B = BOTS[prof] || BOTS.bon; if (B.passif) return { diag: '' };
     const pack = PK(g, f.pack), w = g.week, L = f.results[f.results.length - 1];
+    if (pack.simple && B.gamme) B = BOTS.bon;   // pas de gamme dans ces métiers
     const d = { prices: {}, raises: {}, order: {}, diag: 'Décision automatique' };
     pack.prestations.forEach(p => {
       d.prices[p.k] = Math.round(p.ref * B.pm * 2) / 2;
